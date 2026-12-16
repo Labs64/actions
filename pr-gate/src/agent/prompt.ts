@@ -103,7 +103,10 @@ function previousBlock(previous: Finding[], discussion: Map<string, ThreadReply[
       const replies = discussion.get(f.id) ?? []
       if (replies.length > 0) {
         lines.push('Discussion:')
-        for (const r of replies) lines.push(`- @${r.author}${r.canOverride ? ' (may override)' : ''}: ${r.body}`)
+        for (const r of replies) {
+          lines.push(`@${r.author}${r.canOverride ? ' (may override)' : ''}:`)
+          for (const l of r.body.split(/\r?\n|\r/)) lines.push(`  > ${l}`)
+        }
       }
       return lines.join('\n')
     })
