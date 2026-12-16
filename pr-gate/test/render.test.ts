@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_RULES } from '../src/rules/builtin.js'
-import { renderSummary, renderThreadBody, neutralize } from '../src/render.js'
-import { emptyState, encodeState, type Finding, type State } from '../src/state.js'
+import { SHORTENED_NOTICE, renderSummary, renderThreadBody, neutralize } from '../src/render.js'
+import { decodeState, emptyState, encodeState, type Finding, type State } from '../src/state.js'
 
 const finding = (o: Partial<Finding>): Finding => ({
   id: 'F1',
@@ -209,5 +209,33 @@ describe('review fixes', () => {
     expect(b).not.toMatch(/@(org|alice|carol)/)
     const t = renderThreadBody(finding({ title: text, explanation: text, split: [{ concern: text, files: [text] }] }), 'line')
     expect(t).not.toMatch(/@[a-z]/i)
+  })
+})
+
+describe('summary size', () => {
+  const many = (n: number, explanation: string): State =>
+    state(Array.from({ length: n }, (_, i) => finding({ id: `F${i + 1}`, anchor: 'src/a.ts', explanation })))
+
+  it('leaves a summary under 60,000 characters untouched', () => {
+    const b = renderSummary(many(3, 'E'.repeat(2000)), BUILTIN_RULES, ctx)
+    expect(b).toContain('E'.repeat(2000))
+    expect(b).not.toContain(SHORTENED_NOTICE)
+  })
+
+  it('shortens explanations to 300 characters when the summary would exceed 60,000', () => {
+    const b = renderSummary(many(40, 'E'.repeat(2000)), BUILTIN_RULES, ctx)
+    expect(b.length).toBeLessThanOrEqual(60_000)
+    expect(b).toContain(SHORTENED_NOTICE)
+    expect(b).toContain(`${'E'.repeat(299)}…`)
+    expect(b).not.toContain('E'.repeat(300))
+    expect(decodeState(b).state.findings[0]!.explanation).toBe(`${'E'.repeat(299)}…`)
+  })
+
+  it('drops explanations when shortening is not enough', () => {
+    const b = renderSummary(many(120, 'E'.repeat(2000)), BUILTIN_RULES, ctx)
+    expect(b.length).toBeLessThanOrEqual(65_536)
+    expect(b).toContain(SHORTENED_NOTICE)
+    expect(b).not.toContain('EEE')
+    expect(decodeState(b).state.findings).toHaveLength(120)
   })
 })

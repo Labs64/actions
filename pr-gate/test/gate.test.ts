@@ -593,6 +593,31 @@ describe('runGate prompt content', () => {
   })
 })
 
+describe('runGate output caps', () => {
+  it('keeps only the first 20 new findings and says so', async () => {
+    const t = setup({
+      agent: agentText({
+        findings: Array.from({ length: 25 }, (_, i) => ({ rule: 'single-concern', title: `T${i}`, explanation: 'x', anchor: 'src/a.ts' })),
+      }),
+    })
+    const result = await t.run()
+    expect(t.savedState().findings.map((f) => f.title)).toEqual(Array.from({ length: 20 }, (_, i) => `T${i}`))
+    expect(result.summary).toContain('The agent reported more than 20 findings; only the first 20 were kept.')
+  })
+
+  it('shortens finding details to fit the comment size limit', async () => {
+    const big = stateWith({
+      lastReviewedSha: HEAD,
+      nextId: 41,
+      findings: Array.from({ length: 40 }, (_, i) => finding(`F${i + 1}`, { explanation: 'E'.repeat(2000) })),
+    })
+    const t = setup({ summaries: [encodeState(big)] })
+    const result = await t.run()
+    expect(result.summary.length).toBeLessThanOrEqual(60_000)
+    expect(result.summary).toContain("Finding details were shortened to fit GitHub's comment size limit.")
+  })
+})
+
 describe('runGate notices', () => {
   it('adds no warning when the rules file is missing', async () => {
     const t = setup({ rulesFile: null })

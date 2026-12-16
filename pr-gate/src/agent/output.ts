@@ -1,22 +1,42 @@
 import { z } from 'zod'
 import type { Location } from '../state.js'
+import { truncate } from '../text.js'
 
 export class AgentOutputError extends Error {
   override name = 'AgentOutputError'
 }
 
-const nonEmpty = z.string().trim().min(1)
+/** At most this many new findings per run are kept; the rest are dropped with a notice. */
+export const MAX_NEW_FINDINGS = 20
 
-const LocationSchema = z.object({ path: nonEmpty, line: z.number().int().positive() })
+// Caps keep the summary comment under GitHub's size limit; over-long text is shortened, not rejected.
+const nonEmpty = z.string().trim().min(1)
+const clipped = (max: number) => z.string().transform((s) => truncate(s, max))
+const nonEmptyClipped = (max: number) => nonEmpty.transform((s) => truncate(s, max))
+const PATH_MAX = 500
+
+const LocationSchema = z.object({ path: nonEmptyClipped(PATH_MAX), line: z.number().int().positive() })
+
+const SplitSchema = z
+  .array(z.object({ concern: z.string(), files: z.array(z.string()) }))
+  .transform((entries) =>
+    entries
+      .map((e) => ({
+        concern: truncate(e.concern.trim(), 300),
+        files: e.files.filter((f) => f.trim().length > 0).slice(0, 50).map((f) => truncate(f, PATH_MAX)),
+      }))
+      .filter((e) => e.concern.length > 0 && e.files.length > 0)
+      .slice(0, 10),
+  )
 
 const PreviousVerdictSchema = z
   .object({
     id: nonEmpty,
     status: z.enum(['open', 'updated', 'fixed', 'reopened']),
-    note: z.string(),
-    explanation: z.string().optional(),
+    note: clipped(1000),
+    explanation: clipped(2000).optional(),
     location: LocationSchema.optional(),
-    anchor: nonEmpty.optional(),
+    anchor: nonEmptyClipped(PATH_MAX).optional(),
   })
   .refine((v) => v.note.trim().length > 0 || v.status === 'open' || v.status === 'updated', {
     message: `note is required for status "fixed" and "reopened"`,
@@ -26,12 +46,12 @@ const PreviousVerdictSchema = z
 const NewFindingSchema = z
   .object({
     rule: nonEmpty,
-    title: nonEmpty,
-    explanation: nonEmpty,
+    title: nonEmptyClipped(200),
+    explanation: nonEmptyClipped(2000),
     mechanical: z.boolean().optional(),
     location: LocationSchema.optional(),
-    anchor: nonEmpty.optional(),
-    split: z.array(z.object({ concern: z.string(), files: z.array(z.string()) })).optional(),
+    anchor: nonEmptyClipped(PATH_MAX).optional(),
+    split: SplitSchema.optional(),
   })
   .refine((f) => f.location !== undefined || f.anchor !== undefined, {
     message: 'location or anchor is required',

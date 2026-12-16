@@ -1,5 +1,6 @@
 import type { Rule } from './rules/builtin.js'
 import { type Finding, type Override, type State, effectiveSeverity, encodeState, verdict } from './state.js'
+import { truncate } from './text.js'
 
 export const FILE_LEVEL_NOTE = 'Applies to the whole PR; anchored here because GitHub requires a file.'
 
@@ -49,17 +50,54 @@ function findingLine(f: Finding, s: State, url: string | undefined, kind: 'block
 function findingBlock(f: Finding, s: State, url: string | undefined, kind: 'blocking' | 'advisory' | 'fixed'): string[] {
   const lines = [findingLine(f, s, url, kind)]
   if (kind !== 'fixed') {
-    lines.push(indent(f.explanation, '  '))
+    if (f.explanation !== '') lines.push(indent(f.explanation, '  '))
     lines.push(...splitList(f, '  '))
   }
   return lines
 }
 
-export function renderSummary(
-  s: State,
-  rules: Rule[],
-  ctx: { threadUrl: (f: Finding) => string | undefined; notices: string[] },
-): string {
+export const SHORTENED_NOTICE = "Finding details were shortened to fit GitHub's comment size limit."
+const SOFT_LIMIT = 60_000
+/** GitHub rejects comment bodies longer than this. */
+const HARD_LIMIT = 65_536
+const SHORT_EXPLANATION = 300
+
+type SummaryContext = { threadUrl: (f: Finding) => string | undefined; notices: string[] }
+
+/**
+ * Renders the summary comment, shortening finding details in the rendered list and the saved state
+ * when it would not fit: first explanations are cut to 300 characters, then explanations, split
+ * lists and history are dropped.
+ */
+export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): string {
+  const full = renderFull(s, rules, ctx)
+  if (full.length <= SOFT_LIMIT) return full
+  const shortCtx = { ...ctx, notices: [...ctx.notices, SHORTENED_NOTICE] }
+  const shortened = renderFull(
+    { ...s, findings: s.findings.map((f) => ({ ...f, explanation: truncate(f.explanation, SHORT_EXPLANATION) })) },
+    rules,
+    shortCtx,
+  )
+  if (shortened.length <= SOFT_LIMIT) return shortened
+  const bare = renderFull(
+    {
+      ...s,
+      findings: s.findings.map((f) => {
+        const b = { ...f, explanation: '', history: [] }
+        delete b.split
+        return b
+      }),
+    },
+    rules,
+    shortCtx,
+  )
+  if (bare.length > HARD_LIMIT) {
+    throw new Error(`The PR Gate summary is too large to post (${bare.length} characters, limit ${HARD_LIMIT}).`)
+  }
+  return bare
+}
+
+function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
   const blocking: Finding[] = []
   const advisory: Finding[] = []
   const fixed: Finding[] = []

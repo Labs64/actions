@@ -70,3 +70,11 @@ test('round trip with a thread whose node id is unknown', () => {
   expect(r.warning).toBeUndefined()
   expect(r.state).toEqual(s)
 })
+
+test('encoding keeps only the last 5 history entries per finding', () => {
+  const history = Array.from({ length: 7 }, (_, i) => ({ at: `t${i}`, kind: 'updated' as const, text: `h${i}` }))
+  const s = { ...emptyState(), nextId: 2, findings: [{ ...f, title: 't', explanation: 'e', history }] }
+  const decoded = decodeState(encodeState(s)).state
+  expect(decoded.findings[0]!.history.map((h) => h.text)).toEqual(['h2', 'h3', 'h4', 'h5', 'h6'])
+  expect(s.findings[0]!.history).toHaveLength(7)
+})

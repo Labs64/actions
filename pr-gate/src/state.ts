@@ -57,8 +57,12 @@ export function emptyState(): State {
   return { version: 1, nextId: 1, findings: [], ruleOverrides: {} }
 }
 
+/** History is never rendered; only the latest entries are kept, so the state stays small. */
+const MAX_HISTORY = 5
+
 export function encodeState(s: State): string {
-  return `<!-- pr-gate:state ${Buffer.from(JSON.stringify(s), 'utf8').toString('base64')} -->`
+  const kept: State = { ...s, findings: s.findings.map((f) => ({ ...f, history: f.history.slice(-MAX_HISTORY) })) }
+  return `<!-- pr-gate:state ${Buffer.from(JSON.stringify(kept), 'utf8').toString('base64')} -->`
 }
 
 function rebuilt(body: string, found: boolean, warning: string): { state: State; warning?: string } {
