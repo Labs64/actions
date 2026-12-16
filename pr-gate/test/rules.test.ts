@@ -17,7 +17,7 @@ test('empty rule body is a warning', () => expect(parseRulesFile('## x (blocking
 test('duplicate id keeps the first and warns', () => {
   const { rules, warnings } = parseRulesFile('## a (blocking)\none\n## a (advisory)\ntwo')
   expect(rules.map(r => [r.id, r.description])).toEqual([['a', 'one']])
-  expect(warnings[0]).toMatch(/a/)
+  expect(warnings[0]).toContain('"a"')
 })
 test('repo rule shadowing builtin is rejected', () => {
   const r = resolveRules(BUILTIN_RULES, [{ id: 'pr-size', severity: 'advisory', description: 'd', source: 'repo' }], new Map())
@@ -31,3 +31,9 @@ test('settings apply to builtin and repo rules', () => {
 })
 test('unknown setting id warns', () =>
   expect(resolveRules(BUILTIN_RULES, [], new Map([['nope', 'off']])).warnings[0]).toMatch(/nope/))
+test('heading inside a fenced code block stays in the body', () => {
+  const md = '## a (blocking)\nUse:\n```md\n## example\n```\nDone'
+  const { rules, warnings } = parseRulesFile(md)
+  expect(warnings).toEqual([])
+  expect(rules).toEqual([{ id: 'a', severity: 'blocking', description: 'Use:\n```md\n## example\n```\nDone', source: 'repo' }])
+})

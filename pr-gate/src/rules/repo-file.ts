@@ -6,9 +6,10 @@ export function parseRulesFile(markdown: string): { rules: Rule[]; warnings: str
   const rules: Rule[] = []
   const warnings: string[] = []
   const seen = new Set<string>()
-  let current: { id: string; severity: Rule["severity"] } | null = null
+  let current: { id: string; severity: Rule['severity'] } | null = null
   let skipping = false
   let body: string[] = []
+  let fence: string | null = null
 
   const flush = () => {
     if (!current) return
@@ -23,7 +24,12 @@ export function parseRulesFile(markdown: string): { rules: Rule[]; warnings: str
   }
 
   for (const line of markdown.split(/\r?\n/)) {
-    if (line.startsWith('## ')) {
+    const fenceMatch = /^\s*(```|~~~)/.exec(line)
+    if (fenceMatch) {
+      if (fence === null) fence = fenceMatch[1]!
+      else if (fence === fenceMatch[1]) fence = null
+    }
+    if (fence === null && !fenceMatch && line.startsWith('## ')) {
       flush()
       body = []
       const m = HEADING.exec(line)
