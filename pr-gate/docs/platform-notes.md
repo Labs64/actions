@@ -54,8 +54,12 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
   v2 (OpenCode docs: `permissions.md`, "Directories" and "Defaults";
   `migrate-v1.md`). The last rule denies it, so the agent cannot read files such
   as `/github/workflow/event.json` or `/proc/*/environ` outside
-  `GITHUB_WORKSPACE`. This rule was added after the spike; the controller
-  verifies it with a live run.
+  `GITHUB_WORKSPACE`. This rule was added after the spike and verified with a
+  live run of the built image (`nvidia/nemotron-3.5-super-vl:free`, prompt on
+  stdin): `read` of `README.md` in the workspace succeeded; `read` of
+  `/proc/1/environ`, `/proc/self/environ` and `/etc/hostname` each failed with
+  `Permission denied: external_directory`, and neither the API key nor a decoy
+  variable appeared in the output.
 
 - With it and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
   allowing everything was ignored: asked to create a file and run `ls`, the
