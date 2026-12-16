@@ -38,6 +38,16 @@ export function reconcile(
   const findings: Finding[] = s.findings.map((f) => ({ ...f, history: [...f.history] }))
   const byId = new Map(findings.map((f) => [f.id, f]))
 
+  // A finding override lasts until it is revoked or the finding is fixed.
+  const markFixed = (f: Finding, text: string): void => {
+    f.status = 'fixed'
+    f.fixedIn = ctx.headSha
+    const cleared = f.override !== undefined
+    delete f.override
+    f.history.push(entry('fixed', cleared ? `${text} Override cleared.` : text))
+    actions.push({ kind: 'reply', id: f.id, text }, { kind: 'resolve', id: f.id })
+  }
+
   const applyVerdict = (f: Finding, v: PreviousVerdict): void => {
     if (v.status === 'reopened') {
       if (f.status !== 'fixed') return
@@ -49,11 +59,7 @@ export function reconcile(
     }
     if (f.status !== 'open' || v.status === 'open') return
     if (v.status === 'fixed') {
-      const text = `Fixed in ${sha7}: ${v.note}`
-      f.status = 'fixed'
-      f.fixedIn = ctx.headSha
-      f.history.push(entry('fixed', text))
-      actions.push({ kind: 'reply', id: f.id, text }, { kind: 'resolve', id: f.id })
+      markFixed(f, `Fixed in ${sha7}: ${v.note}`)
       return
     }
     const oldPath = pathOf(f)
@@ -77,11 +83,7 @@ export function reconcile(
   if (!ctx.sizeOverLimit) {
     for (const f of findings) {
       if (f.rule !== 'pr-size' || f.status !== 'open') continue
-      const text = `Fixed in ${sha7}: now ${ctx.size.lines} changed lines, under the limit of ${ctx.size.limit}.`
-      f.status = 'fixed'
-      f.fixedIn = ctx.headSha
-      f.history.push(entry('fixed', text))
-      actions.push({ kind: 'reply', id: f.id, text }, { kind: 'resolve', id: f.id })
+      markFixed(f, `Fixed in ${sha7}: now ${ctx.size.lines} changed lines, under the limit of ${ctx.size.limit}.`)
       autoFixed.add(f.id)
     }
   }

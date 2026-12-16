@@ -688,6 +688,78 @@ describe('runGate merge before write', () => {
   })
 })
 
+describe('runGate overrides across fix and reopen', () => {
+  const o = { by: 'lead', reason: 'Accepted', at: NOW }
+
+  it('does not restore an override that this run cleared on fix', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1', { thread: thread(10), override: o })] })
+    const t = setup({
+      summaries: [encodeState(before), encodeState(before)],
+      agent: agentText({ previous: [{ id: 'F1', status: 'fixed', note: 'Split out' }] }),
+    })
+    await t.run()
+    const f1 = t.savedState().findings[0]!
+    expect(f1.status).toBe('fixed')
+    expect(f1.override).toBeUndefined()
+  })
+
+  it('keeps an override a command added during the run', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1')], ruleOverrides: {} })
+    const during = { ...before, findings: [finding('F1', { override: o })], ruleOverrides: { 'no-mixed-cleanup': o } }
+    const t = setup({ summaries: [encodeState(before), encodeState(during)] })
+    await t.run()
+    expect(t.savedState().findings[0]!.override).toEqual(o)
+    expect(t.savedState().ruleOverrides).toEqual({ 'no-mixed-cleanup': o })
+  })
+
+  it('keeps a revoke a command made during the run', async () => {
+    const before = stateWith({
+      lastReviewedSha: LAST,
+      nextId: 2,
+      findings: [finding('F1', { override: o })],
+      ruleOverrides: { 'no-mixed-cleanup': o },
+    })
+    const during = { ...before, findings: [finding('F1')], ruleOverrides: {} }
+    const t = setup({ summaries: [encodeState(before), encodeState(during)] })
+    await t.run()
+    expect(t.savedState().findings[0]!.override).toBeUndefined()
+    expect(t.savedState().ruleOverrides).toEqual({})
+  })
+})
+
+describe('runGate untrusted agent text', () => {
+  const previous = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1', { thread: thread(10) })] })
+
+  it('neutralizes mentions and comment delimiters in thread replies', async () => {
+    const t = setup({
+      summaries: [encodeState(previous)],
+      agent: agentText({ previous: [{ id: 'F1', status: 'fixed', note: 'ping @team <!-- x -->' }] }),
+    })
+    await t.run()
+    expect(t.called('replyInThread')).toEqual([[7, 10, 'Fixed in bbbbbbb: ping @\u200bteam &lt;!-- x --&gt;']])
+  })
+
+  it('redacts the API key and the GitHub token from the agent text', async () => {
+    const t = setup({
+      agent: agentText({
+        findings: [{ rule: 'single-concern', title: 'Leak sk-or-test', explanation: 'token ghs_test here', anchor: 'src/a.ts' }],
+      }),
+    })
+    const result = await t.run()
+    const f = t.savedState().findings[0]!
+    expect(f.title).toBe('Leak ***')
+    expect(f.explanation).toBe('token *** here')
+    expect(result.summary).not.toMatch(/sk-or-test|ghs_test/)
+  })
+
+  it('redacts secrets from an unparsable agent answer in the error', async () => {
+    const t = setup({ agent: 'ghs_test leaked' })
+    const result = await t.run()
+    expect(t.savedState().lastError).toBeDefined()
+    expect(result.summary).not.toMatch(/sk-or-test|ghs_test/)
+  })
+})
+
 const THREADS_NOT_UPDATED = 'Some finding threads could not be updated; see the workflow log for details.'
 
 describe('runGate GitHub errors', () => {

@@ -6,8 +6,13 @@ Results of the platform checks the pr-gate design depends on.
 
 - Version pinned: `@opencode/cli@2.5.1` (`opencode v2.5.1`), installed with
   `npm install -g` on `node:24-bookworm-slim`.
-- Invocation: `opencode run --format json --model openrouter/<model> "<prompt>"`
-  with `OPENROUTER_API_KEY` in the environment.
+- Invocation: `opencode run --format json --model openrouter/<model>` with the
+  prompt piped on stdin and `OPENROUTER_API_KEY` in the environment. With no
+  message argument and a non-TTY stdin, `opencode run` reads the message from
+  stdin until EOF (OpenCode docs/source: `packages/cli/src/run/run.ts`,
+  `readStdin()` / `mergeInput()`). The prompt is not passed as an argument:
+  Linux limits a single argument to 128 KiB (`MAX_ARG_STRLEN`), and a larger
+  prompt made `spawn` fail with `E2BIG`.
 - Output is newline-delimited JSON. Every event has `type`, `sessionID` and
   `timestamp`. Types seen:
   - `step_start`: a model step begins (`part.type: "step-start"`).
@@ -29,7 +34,7 @@ Results of the platform checks the pr-gate design depends on.
 ### Read-only permissions
 
 This system config at `/etc/opencode/opencode.json` leaves the agent with only
-`read`, `glob` and `grep`:
+`read`, `glob` and `grep`, and only inside the workspace:
 
 ```json
 {
@@ -38,10 +43,19 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
     { "action": "*", "resource": "*", "effect": "deny" },
     { "action": "read", "resource": "*", "effect": "allow" },
     { "action": "glob", "resource": "*", "effect": "allow" },
-    { "action": "grep", "resource": "*", "effect": "allow" }
+    { "action": "grep", "resource": "*", "effect": "allow" },
+    { "action": "external_directory", "resource": "*", "effect": "deny" }
   ]
 }
 ```
+
+- `external_directory` is OpenCode's permission for paths outside the project
+  worktree; it is checked before `read` and is allowed by default in OpenCode
+  v2 (OpenCode docs: `permissions.md`, "Directories" and "Defaults";
+  `migrate-v1.md`). The last rule denies it, so the agent cannot read files such
+  as `/github/workflow/event.json` or `/proc/*/environ` outside
+  `GITHUB_WORKSPACE`. This rule was added after the spike; the controller
+  verifies it with a live run.
 
 - With it and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
   allowing everything was ignored: asked to create a file and run `ls`, the

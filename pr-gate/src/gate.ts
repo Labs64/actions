@@ -4,11 +4,12 @@ import { AgentRunError, type runAgent as RunAgent } from './agent/run-opencode.j
 import { meetsPermission } from './commands/parse.js'
 import type { GitHubPort, PullInfo } from './github/port.js'
 import { reconcile, type ThreadAction } from './reconcile.js'
-import { renderSummary, renderThreadBody } from './render.js'
+import { neutralize, renderSummary, renderThreadBody } from './render.js'
+import { redactSecrets } from './redact.js'
 import type { Rule } from './rules/builtin.js'
 import { loadRules } from './rules/load.js'
 import { countSize, type PrFile, sizeExcluder } from './size.js'
-import { type Finding, type State, decodeState, verdict } from './state.js'
+import { type Finding, type Override, type State, decodeState, verdict } from './state.js'
 import type { Config, RepoRole } from './types.js'
 
 export const CONTENTS_WRITE_NOTICE =
@@ -76,8 +77,9 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
       }
     } catch (e) {
       if (!(e instanceof AgentRunError || e instanceof AgentOutputError)) throw e
-      log.warning(`Review agent failed: ${e.message}`)
-      state = { ...state, lastError: e.message }
+      const message = redactSecrets(e.message, [config.openrouterApiKey, config.githubToken])
+      log.warning(`Review agent failed: ${message}`)
+      state = { ...state, lastError: message }
       agentFailed = true
     }
     if (!agentFailed) {
@@ -93,7 +95,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
     }
   }
 
-  state = await mergeBeforeWrite(deps, state, rerunAtStart)
+  state = await mergeBeforeWrite(deps, decoded.state, state, rerunAtStart)
 
   const summary = renderSummary(state, active, {
     threadUrl: (f) => (f.thread ? gh.threadUrl(n, f.thread.commentId) : undefined),
@@ -133,7 +135,8 @@ async function review(
     cwd: config.workspace,
     timeoutMs: config.timeoutMinutes * 60_000,
   })
-  return parseAgentOutput(text)
+  // The agent could read a secret from somewhere and echo it; nothing it says may carry one.
+  return parseAgentOutput(redactSecrets(text, [config.openrouterApiKey, config.githubToken]))
 }
 
 async function discussion(deps: GateDeps, findings: Finding[]): Promise<Map<string, ThreadReply[]>> {
@@ -188,7 +191,8 @@ async function applyActions(
 
   const reply = (f: Finding, text: string): Promise<boolean> =>
     attempt('reply in the thread', f, async () => {
-      if (f.thread) await gh.replyInThread(n, f.thread.commentId, text)
+      // Replies carry agent notes and paths: untrusted text that must not mention people or open comments.
+      if (f.thread) await gh.replyInThread(n, f.thread.commentId, neutralize(text))
     })
 
   const setResolved = (f: Finding, resolved: boolean): Promise<boolean> =>
@@ -236,10 +240,12 @@ async function applyActions(
 }
 
 /**
- * Commands may write the summary while the gate runs. They are the only writers of overrides,
- * so the comment's current overrides win, and a rerun requested during this run is kept.
+ * Commands may write the summary while the gate runs; they are the only other writers of overrides.
+ * An override that changed in the comment since this run read it (added, changed or revoked by a
+ * command) wins; an unchanged one keeps this run's value, so an override cleared on fix stays cleared.
+ * A rerun requested during this run is kept.
  */
-async function mergeBeforeWrite(deps: GateDeps, state: State, rerunAtStart: boolean): Promise<State> {
+async function mergeBeforeWrite(deps: GateDeps, start: State, state: State, rerunAtStart: boolean): Promise<State> {
   let comment: { body: string } | null
   try {
     comment = await deps.gh.findSummaryComment(deps.pr)
@@ -250,16 +256,30 @@ async function mergeBeforeWrite(deps: GateDeps, state: State, rerunAtStart: bool
   if (comment === null) return state
   const fresh = decodeState(comment.body)
   if (fresh.warning) return state
+  const same = (a: Override | undefined, b: Override | undefined): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+  const startById = new Map(start.findings.map((f) => [f.id, f]))
   const freshById = new Map(fresh.state.findings.map((f) => [f.id, f]))
   const findings = state.findings.map((f) => {
     const latest = freshById.get(f.id)
-    if (latest === undefined) return f
+    if (latest === undefined || same(latest.override, startById.get(f.id)?.override)) return f
     const merged = { ...f }
     if (latest.override) merged.override = latest.override
     else delete merged.override
     return merged
   })
-  const merged: State = { ...state, findings, ruleOverrides: fresh.state.ruleOverrides }
+
+  const ruleOverrides = { ...state.ruleOverrides }
+  const ruleIds = new Set([...Object.keys(start.ruleOverrides), ...Object.keys(fresh.state.ruleOverrides)])
+  for (const id of ruleIds) {
+    const latest = Object.hasOwn(fresh.state.ruleOverrides, id) ? fresh.state.ruleOverrides[id] : undefined
+    const before = Object.hasOwn(start.ruleOverrides, id) ? start.ruleOverrides[id] : undefined
+    if (same(latest, before)) continue
+    if (latest) ruleOverrides[id] = latest
+    else delete ruleOverrides[id]
+  }
+
+  const merged: State = { ...state, findings, ruleOverrides }
   if (fresh.state.forceRerun === true && !rerunAtStart) merged.forceRerun = true
   return merged
 }

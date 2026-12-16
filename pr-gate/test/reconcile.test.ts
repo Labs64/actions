@@ -300,4 +300,21 @@ describe('reconcile', () => {
     expect(state.findings.map((f) => f.rule)).toEqual(['single-concern'])
     expect(actions).toEqual([{ kind: 'open', id: 'F1' }])
   })
+
+  it('clears the override of a finding the agent reports fixed', () => {
+    const o = { by: 'lead', reason: 'ok', at: 't' }
+    const out: AgentOutput = { previous: [{ id: 'F1', status: 'fixed', note: 'gone' }], findings: [] }
+    const { state, actions } = reconcile(stateWith(finding({ override: o })), out, ctx)
+    expect(state.findings[0]!.override).toBeUndefined()
+    expect(state.findings[0]!.history.at(-1)!.text).toBe('Fixed in abcdef1: gone Override cleared.')
+    expect(actions[0]).toEqual({ kind: 'reply', id: 'F1', text: 'Fixed in abcdef1: gone' })
+  })
+
+  it('clears the override of an auto-fixed pr-size finding', () => {
+    const o = { by: 'lead', reason: 'ok', at: 't' }
+    const c = { ...ctx, sizeOverLimit: false, size: { lines: 120, limit: 500 } }
+    const { state } = reconcile(stateWith(finding({ rule: 'pr-size', override: o })), null, c)
+    expect(state.findings[0]!.override).toBeUndefined()
+    expect(state.findings[0]!.history.at(-1)!.text).toMatch(/ Override cleared\.$/)
+  })
 })
