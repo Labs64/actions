@@ -1,0 +1,85 @@
+import { expect, test } from 'vitest'
+import { meetsPermission, parseCommand } from '../src/commands/parse.js'
+
+test('parses override with finding target and reason', () => {
+  expect(parseCommand('/pr-gate override F3: rename is part of the fix')).toEqual({
+    kind: 'override',
+    target: { type: 'finding', id: 'F3' },
+    reason: 'rename is part of the fix',
+  })
+})
+
+test('parses override with rule target and no reason', () => {
+  expect(parseCommand('/pr-gate override no-mixed-cleanup')).toEqual({
+    kind: 'override',
+    target: { type: 'rule', id: 'no-mixed-cleanup' },
+    reason: '',
+  })
+})
+
+test('parses override with reason and no target', () => {
+  expect(parseCommand('/pr-gate override: ok')).toEqual({ kind: 'override', reason: 'ok' })
+})
+
+test('parses revoke with finding target', () => {
+  expect(parseCommand('/pr-gate revoke F3')).toEqual({ kind: 'revoke', target: { type: 'finding', id: 'F3' } })
+})
+
+test('parses rerun', () => {
+  expect(parseCommand('/pr-gate rerun')).toEqual({ kind: 'rerun' })
+})
+
+test('unknown subcommand is invalid and lists valid commands', () => {
+  const result = parseCommand('/pr-gate frobnicate')
+  expect(result).toMatchObject({ kind: 'invalid' })
+  expect(result).toHaveProperty('message')
+  expect((result as { message: string }).message).toMatch(/override.*revoke.*rerun/)
+})
+
+test('bare /pr-gate is invalid', () => {
+  expect(parseCommand('/pr-gate')).toMatchObject({ kind: 'invalid' })
+})
+
+test('command must be at the start of the comment', () => {
+  expect(parseCommand('hello /pr-gate rerun')).toBeNull()
+})
+
+test('a longer word that starts with /pr-gate is not a command', () => {
+  expect(parseCommand('/pr-gatex')).toBeNull()
+})
+
+test('only the first line is parsed, leading whitespace is ignored', () => {
+  expect(parseCommand('  /pr-gate rerun\nthanks')).toEqual({ kind: 'rerun' })
+})
+
+test('CRLF line endings are handled', () => {
+  expect(parseCommand('/pr-gate rerun\r\nthanks')).toEqual({ kind: 'rerun' })
+})
+
+test('rerun with trailing text is invalid', () => {
+  expect(parseCommand('/pr-gate rerun now')).toMatchObject({ kind: 'invalid' })
+})
+
+test('revoke with no target is allowed', () => {
+  expect(parseCommand('/pr-gate revoke')).toEqual({ kind: 'revoke' })
+})
+
+test('revoke with trailing text after the target is invalid', () => {
+  expect(parseCommand('/pr-gate revoke F3 please')).toMatchObject({ kind: 'invalid' })
+})
+
+test('override with a malformed target is invalid', () => {
+  expect(parseCommand('/pr-gate override F0: reason')).toMatchObject({ kind: 'invalid' })
+  expect(parseCommand('/pr-gate override Bad_Rule: reason')).toMatchObject({ kind: 'invalid' })
+})
+
+test('subcommands are case-sensitive', () => {
+  expect(parseCommand('/pr-gate RERUN')).toMatchObject({ kind: 'invalid' })
+})
+
+test('meetsPermission follows the role order', () => {
+  expect(meetsPermission('maintain', 'write')).toBe(true)
+  expect(meetsPermission('triage', 'write')).toBe(false)
+  expect(meetsPermission('admin', 'admin')).toBe(true)
+  expect(meetsPermission('write', 'maintain')).toBe(false)
+})
