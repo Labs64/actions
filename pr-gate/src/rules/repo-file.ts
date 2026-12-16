@@ -10,6 +10,7 @@ export function parseRulesFile(markdown: string): { rules: Rule[]; warnings: str
   let skipping = false
   let body: string[] = []
   let fence: string | null = null
+  let fenceOwner = ''
 
   const flush = () => {
     if (!current) return
@@ -26,7 +27,10 @@ export function parseRulesFile(markdown: string): { rules: Rule[]; warnings: str
   for (const line of markdown.split(/\r?\n/)) {
     const fenceMatch = /^\s*(```|~~~)/.exec(line)
     if (fenceMatch) {
-      if (fence === null) fence = fenceMatch[1]!
+      if (fence === null) {
+        fence = fenceMatch[1]!
+        fenceOwner = current ? current.id : 'outside a valid rule'
+      }
       else if (fence === fenceMatch[1]) fence = null
     }
     if (fence === null && !fenceMatch && line.startsWith('## ')) {
@@ -44,6 +48,7 @@ export function parseRulesFile(markdown: string): { rules: Rule[]; warnings: str
       body.push(line)
     }
   }
+  if (fence !== null) warnings.push(`Unclosed code fence in rule "${fenceOwner}"; rules after it were not read.`)
   flush()
   return { rules, warnings }
 }

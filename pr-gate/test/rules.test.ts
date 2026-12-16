@@ -37,3 +37,15 @@ test('heading inside a fenced code block stays in the body', () => {
   expect(warnings).toEqual([])
   expect(rules).toEqual([{ id: 'a', severity: 'blocking', description: 'Use:\n```md\n## example\n```\nDone', source: 'repo' }])
 })
+test('unclosed fence warns and swallows later headings', () => {
+  const { rules, warnings } = parseRulesFile('## x (blocking)\n```\ncode\n## y (blocking)\nmore')
+  expect(rules.map(r => r.id)).toEqual(['x'])
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('Unclosed code fence in rule "x"')
+})
+test('a ``` fence is not closed by a ~~~ line', () => {
+  const { rules, warnings } = parseRulesFile('## x (blocking)\n```\n~~~\n## y (blocking)\n```\n## z (advisory)\nt')
+  expect(warnings).toEqual([])
+  expect(rules.map(r => r.id)).toEqual(['x', 'z'])
+  expect(rules[0]!.description).toBe('```\n~~~\n## y (blocking)\n```')
+})
