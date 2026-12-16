@@ -23,6 +23,16 @@ function duration(ms: number): string {
   return ms >= 60_000 ? `${Number((ms / 60_000).toFixed(2))} min` : `${Number((ms / 1000).toFixed(2))} s`
 }
 
+/**
+ * The collected stderr keeps `STDERR_TAIL + key.length` chars, so it may start with a key fragment.
+ * Masking with a same-length placeholder keeps the length, so the tail cut always drops that
+ * fragment; the placeholder then collapses to `***`.
+ */
+function stderrTail(collected: string, apiKey: string): string {
+  const masked = apiKey ? collected.replaceAll(apiKey, '\u0000'.repeat(apiKey.length)) : collected
+  return masked.slice(-STDERR_TAIL).replace(/\u0000+/g, '***').trim()
+}
+
 export function runAgent(
   prompt: string,
   opts: { model: string; apiKey: string; cwd: string; timeoutMs: number },
@@ -39,7 +49,8 @@ export function runAgent(
     let killTimer: NodeJS.Timeout | undefined
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-      stderr = (stderr + chunk).slice(-STDERR_TAIL)
+      // Keep enough to redact a key that straddles the tail boundary; see stderrTail.
+      stderr = (stderr + chunk).slice(-(STDERR_TAIL + opts.apiKey.length))
     })
 
     const finish = (fn: () => void): void => {
@@ -49,8 +60,9 @@ export function runAgent(
       fn()
     }
     // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
+    const redact = (text: string): string => (opts.apiKey ? text.replaceAll(opts.apiKey, '***') : text)
     const fail = (message: string): void =>
-      finish(() => reject(new AgentRunError(opts.apiKey ? message.replaceAll(opts.apiKey, '***') : message)))
+      finish(() => reject(new AgentRunError(redact(message))))
 
     const timer = setTimeout(() => {
       child.kill('SIGTERM')
@@ -63,9 +75,10 @@ export function runAgent(
     child.on('exit', () => clearTimeout(killTimer))
     child.on('close', (code, signal) => {
       if (code === 0) return finish(() => resolve(extractFinalText(stdout)))
+      const tail = stderrTail(stderr, opts.apiKey)
       const detail =
         extractRunError(stdout) ??
-        `${code === null ? `signal ${signal}` : `exit code ${code}`}${stderr.trim() ? `: ${stderr.trim()}` : ''}`
+        `${code === null ? `signal ${signal}` : `exit code ${code}`}${tail ? `: ${tail}` : ''}`
       fail(`OpenCode failed: ${detail}`)
     })
   })

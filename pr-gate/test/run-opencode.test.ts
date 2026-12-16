@@ -108,6 +108,46 @@ process.exit(1)
     expect((err as Error).message).toContain('provider.quota: No credits')
   })
 
+  it('redacts a key that the stderr tail cut would split', async () => {
+    const key = 'sk-or-v1-0123456789abcdef'
+    // 515 chars: a plain 500-char tail starts inside the key and keeps "6789abcdef".
+    await fakeOpencode(`
+process.stderr.write(process.env.OPENROUTER_API_KEY + 'p'.repeat(490))
+process.exit(1)
+`)
+    const err = await runAgent('p', { ...opts(), apiKey: key }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    const message = (err as Error).message
+    for (let i = 0; i + 8 <= key.length; i++) expect(message).not.toContain(key.slice(i, i + 8))
+    expect(message).toContain('***')
+  })
+
+  it('redacts a key fragment at the start of the collected window when a later key shrinks the text', async () => {
+    const key = 'sk-or-v1-0123456789abcdef'
+    // 530 chars: the 525-char window starts inside the first key; redacting the second one
+    // shortens the text, so a 500-char tail would reach back into the first key's fragment.
+    await fakeOpencode(`
+const k = process.env.OPENROUTER_API_KEY
+process.stderr.write(k + 'p'.repeat(480) + k)
+process.exit(1)
+`)
+    const err = await runAgent('p', { ...opts(), apiKey: key }).catch((e: unknown) => e)
+    const message = (err as Error).message
+    for (let i = 0; i + 8 <= key.length; i++) expect(message).not.toContain(key.slice(i, i + 8))
+    expect(message).toMatch(/p\*\*\*$/)
+  })
+
+  it('redacts the key from an OpenCode error event', async () => {
+    await fakeOpencode(`
+console.log(JSON.stringify({ type: 'error', error: { message: 'bad key ' + process.env.OPENROUTER_API_KEY } }))
+process.exit(1)
+`)
+    const err = await runAgent('p', opts()).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    expect((err as Error).message).toContain('bad key ***')
+    expect((err as Error).message).not.toContain('sk-or-test')
+  })
+
   it('reports the exit code and stderr tail when there is no error event', async () => {
     await fakeOpencode(`
 process.stderr.write('x'.repeat(600) + 'boom at the end')
