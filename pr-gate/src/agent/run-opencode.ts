@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcessByStdio, spawn } from 'node:child_process'
+import type { Readable, Writable } from 'node:stream'
+import { redactSecrets } from '../redact.js'
 import { extractFinalText, extractRunError } from './output.js'
 
 export class AgentRunError extends Error {
@@ -37,12 +39,21 @@ export function runAgent(
   prompt: string,
   opts: { model: string; apiKey: string; cwd: string; timeoutMs: number },
 ): Promise<string> {
+  // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
+  const redact = (text: string): string => redactSecrets(text, [opts.apiKey])
   return new Promise((resolve, reject) => {
-    const child = spawn('opencode', ['run', '--format', 'json', '--model', `openrouter/${opts.model}`, prompt], {
-      cwd: opts.cwd,
-      env: { ...agentEnv(process.env), OPENROUTER_API_KEY: opts.apiKey },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    let child: ChildProcessByStdio<Writable, Readable, Readable>
+    try {
+      // The prompt goes on stdin: as an argument it can exceed Linux's 128 KiB per-argument limit.
+      child = spawn('opencode', ['run', '--format', 'json', '--model', `openrouter/${opts.model}`], {
+        cwd: opts.cwd,
+        env: { ...agentEnv(process.env), OPENROUTER_API_KEY: opts.apiKey },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+    } catch (e) {
+      reject(new AgentRunError(redact(`OpenCode could not be started: ${(e as Error).message}`)))
+      return
+    }
     let stdout = ''
     let stderr = ''
     let settled = false
@@ -59,8 +70,6 @@ export function runAgent(
       clearTimeout(timer)
       fn()
     }
-    // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
-    const redact = (text: string): string => (opts.apiKey ? text.replaceAll(opts.apiKey, '***') : text)
     const fail = (message: string): void =>
       finish(() => reject(new AgentRunError(redact(message))))
 
@@ -72,6 +81,9 @@ export function runAgent(
     }, opts.timeoutMs)
 
     child.on('error', (e) => fail(`OpenCode could not be started: ${e.message}`))
+    // EPIPE when OpenCode exits or fails to start before reading the whole prompt; 'close' reports the outcome.
+    child.stdin.on('error', () => {})
+    child.stdin.end(prompt)
     child.on('exit', () => clearTimeout(killTimer))
     child.on('close', (code, signal) => {
       if (code === 0) return finish(() => resolve(extractFinalText(stdout)))

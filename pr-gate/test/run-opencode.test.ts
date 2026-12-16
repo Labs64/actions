@@ -64,14 +64,16 @@ describe('runAgent', () => {
   it('passes the documented arguments and env, and returns the final text', async () => {
     await fakeOpencode(`
 const fs = require('node:fs')
-fs.writeFileSync('call.json', JSON.stringify({ args: process.argv.slice(2), env: process.env }))
+const stdin = fs.readFileSync(0, 'utf8')
+fs.writeFileSync('call.json', JSON.stringify({ args: process.argv.slice(2), env: process.env, stdin }))
 console.log(JSON.stringify({ type: 'text', part: { text: 'first' } }))
 console.log(JSON.stringify({ type: 'text', part: { text: 'final answer' } }))
 `)
     const text = await runAgent('review this\nplease', opts())
     expect(text).toBe('final answer')
     const call = JSON.parse(await readFile(join(dir, 'call.json'), 'utf8'))
-    expect(call.args).toEqual(['run', '--format', 'json', '--model', 'openrouter/anthropic/claude-sonnet-5.5', 'review this\nplease'])
+    expect(call.args).toEqual(['run', '--format', 'json', '--model', 'openrouter/anthropic/claude-sonnet-5.5'])
+    expect(call.stdin).toBe('review this\nplease')
     expect(call.env.OPENROUTER_API_KEY).toBe('sk-or-test')
     expect(call.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1')
     expect(call.env.GITHUB_TOKEN).toBeUndefined()
@@ -158,5 +160,38 @@ process.exit(3)
     expect((err as Error).message).toMatch(/exit code 3/)
     expect((err as Error).message).toContain('boom at the end')
     expect((err as Error).message).not.toContain('x'.repeat(500))
+  })
+
+  it('passes a prompt over the argv size limit on stdin', async () => {
+    await fakeOpencode(`
+const data = require('node:fs').readFileSync(0)
+console.log(JSON.stringify({ type: 'text', part: { text: 'received ' + data.length } }))
+`)
+    const prompt = 'x'.repeat(300 * 1024)
+    expect(await runAgent(prompt, opts())).toBe(`received ${300 * 1024}`)
+  })
+
+  it('does not crash when OpenCode exits without reading stdin', async () => {
+    await fakeOpencode(`
+console.log(JSON.stringify({ type: 'text', part: { text: 'ignored stdin' } }))
+process.exit(0)
+`)
+    expect(await runAgent('y'.repeat(2 * 1024 * 1024), opts())).toBe('ignored stdin')
+  })
+
+  it('turns a missing opencode binary into an AgentRunError', async () => {
+    process.env.PATH = dir
+    const err = await runAgent('p', opts()).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    expect((err as Error).message).toMatch(/could not be started/)
+  })
+
+  it('turns a synchronous spawn failure into a redacted AgentRunError', async () => {
+    await fakeOpencode(`console.log('{}')`)
+    // A NUL byte in an env value makes spawn throw synchronously.
+    const err = await runAgent('p', { ...opts(), apiKey: 'sk-or-\u0000bad' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    expect((err as Error).message).toMatch(/could not be started/)
+    expect((err as Error).message).not.toContain('sk-or-\u0000bad')
   })
 })
