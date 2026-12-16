@@ -13,6 +13,7 @@ export interface OctokitPortOptions {
 }
 
 const SUMMARY_MARKER = '<!-- pr-gate:summary -->'
+const COMPARE_FILE_CAP = 300
 const ROLES: readonly RepoRole[] = ['none', 'read', 'triage', 'write', 'maintain', 'admin']
 
 const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -80,6 +81,15 @@ export function createOctokitPort(octokit: Octokit, opts: OctokitPortOptions): G
     }
   }
 
+  async function findSummary(number: number): Promise<{ id: number; body: string } | null> {
+    const comments = await octokit.paginate(rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 })
+    // The gate creates its summary once; if several exist, the oldest is the real one.
+    const mine = comments
+      .filter((c) => c.user?.login === botLogin && (c.body ?? '').startsWith(SUMMARY_MARKER))
+      .sort((a, b) => a.id - b.id)
+    return mine[0] ? { id: mine[0].id, body: mine[0].body ?? '' } : null
+  }
+
   return {
     async getPull(number): Promise<PullInfo> {
       const { data } = await rest.pulls.get({ owner, repo, pull_number: number })
@@ -111,19 +121,18 @@ export function createOctokitPort(octokit: Octokit, opts: OctokitPortOptions): G
         throw err
       }
       if (data.status === 'diverged' || data.status === 'behind') return 'rewritten'
-      return (data.files ?? []).map(toPrFile)
+      const files = data.files ?? []
+      // GitHub caps compare at 300 files; a capped list is incomplete.
+      if (files.length >= COMPARE_FILE_CAP) return 'rewritten'
+      return files.map(toPrFile)
     },
 
     async findSummaryComment(number) {
-      const comments = await octokit.paginate(rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 })
-      const mine = comments
-        .filter((c) => c.user?.login === botLogin && (c.body ?? '').startsWith(SUMMARY_MARKER))
-        .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-      return mine[0] ? { id: mine[0].id, body: mine[0].body ?? '' } : null
+      return findSummary(number)
     },
 
     async upsertSummaryComment(number, body) {
-      const existing = await this.findSummaryComment(number)
+      const existing = await findSummary(number)
       const { data } = existing
         ? await rest.issues.updateComment({ owner, repo, comment_id: existing.id, body })
         : await rest.issues.createComment({ owner, repo, issue_number: number, body })
@@ -151,8 +160,8 @@ export function createOctokitPort(octokit: Octokit, opts: OctokitPortOptions): G
           if (statusOf(err) === 422) continue
           throw err
         }
+        // The comment exists now; keep it even if the node id lookup fails.
         const nodeId = await findThreadNodeId(number, commentId)
-        if (nodeId === null) throw new Error(`Review thread for comment ${commentId} not found on PR #${number}`)
         const ref: ThreadRef = { commentId, nodeId, path: attempt.path, level: attempt.line !== undefined ? 'line' : 'file' }
         return ref
       }

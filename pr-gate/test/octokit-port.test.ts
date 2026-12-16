@@ -100,6 +100,13 @@ describe('compare', () => {
     expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toBe('rewritten')
   })
 
+  it('returns rewritten when the response hits the 300-file cap', async () => {
+    const files = Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}`, additions: 1, deletions: 0 }))
+    const compareCommitsWithBasehead = vi.fn().mockResolvedValue({ data: { status: 'ahead', files } })
+    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
+    expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toBe('rewritten')
+  })
+
   it('rethrows other errors', async () => {
     const compareCommitsWithBasehead = vi.fn().mockRejectedValue(http(500))
     const { octokit } = make({ repos: { compareCommitsWithBasehead } })
@@ -116,9 +123,9 @@ describe('summary comment', () => {
     { id: 5, body: `text ${SUMMARY}`, user: { login: 'github-actions[bot]' }, updated_at: '2026-01-10T00:00:00Z' },
   ]
 
-  it('finds the most recent bot summary and ignores other authors', async () => {
-    const { octokit } = make({ issues: { listComments: key('comments') } }, vi.fn(), { comments })
-    expect(await createOctokitPort(octokit, opts).findSummaryComment(1)).toEqual({ id: 4, body: `${SUMMARY}\nnew` })
+  it('finds the oldest bot summary and ignores other authors', async () => {
+    const { octokit } = make({ issues: { listComments: key('comments') } }, vi.fn(), { comments: [comments[3], comments[1], comments[2], comments[4]] })
+    expect(await createOctokitPort(octokit, opts).findSummaryComment(1)).toEqual({ id: 2, body: `${SUMMARY}\nold` })
   })
 
   it('ignores a marker comment by someone else', async () => {
@@ -135,7 +142,7 @@ describe('summary comment', () => {
   it('upsert updates the found comment', async () => {
     const updateComment = vi.fn().mockResolvedValue({ data: { id: 4, html_url: 'u4' } })
     const createComment = vi.fn()
-    const { octokit } = make({ issues: { listComments: key('comments'), updateComment, createComment } }, vi.fn(), { comments })
+    const { octokit } = make({ issues: { listComments: key('comments'), updateComment, createComment } }, vi.fn(), { comments: [comments[3]] })
     expect(await createOctokitPort(octokit, opts).upsertSummaryComment(1, 'B')).toEqual({ id: 4, url: 'u4' })
     expect(updateComment).toHaveBeenCalledWith({ owner: 'o', repo: 'r', comment_id: 4, body: 'B' })
     expect(createComment).not.toHaveBeenCalled()
@@ -219,6 +226,14 @@ describe('openThread', () => {
     const ref = await createOctokitPort(octokit, opts).openThread(4, 's', 'b', { path: 'a.ts', line: 3 }, 'z.ts')
     expect(createReviewComment.mock.calls[2][0]).toMatchObject({ path: 'z.ts', subject_type: 'file' })
     expect(ref).toEqual({ commentId: 58, nodeId: 'T4', path: 'z.ts', level: 'file' })
+  })
+
+  it('keeps the thread with a null nodeId when the lookup finds nothing', async () => {
+    const createReviewComment = vi.fn().mockResolvedValue({ data: { id: 70 } })
+    const graphql = vi.fn().mockResolvedValue(threadsPage([{ id: 'T1', databaseId: 1 }]))
+    const { octokit } = make({ pulls: { createReviewComment } }, graphql)
+    const ref = await createOctokitPort(octokit, opts).openThread(4, 's', 'b', { path: 'a.ts', line: 1 })
+    expect(ref).toEqual({ commentId: 70, nodeId: null, path: 'a.ts', level: 'line' })
   })
 
   it('returns null when every attempt fails with 422', async () => {

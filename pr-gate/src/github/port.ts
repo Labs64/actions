@@ -15,7 +15,7 @@ export interface PullInfo {
 
 export interface ThreadRef {
   commentId: number
-  nodeId: string
+  nodeId: string | null
   path: string
   level: 'line' | 'file'
 }
