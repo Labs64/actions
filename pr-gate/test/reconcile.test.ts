@@ -365,3 +365,16 @@ describe('reconcile open-findings limit', () => {
     expect(state.findings.filter((f) => f.status === 'open')).toHaveLength(10)
   })
 })
+
+describe('reconcile reopen above the limit', () => {
+  it('blocks when a reopen takes 10 open findings to 11, with every override', () => {
+    const o = { by: 'alice', reason: 'ok', at: 't' }
+    const open = Array.from({ length: 10 }, (_, i) => finding({ id: `F${i + 1}`, override: o }))
+    const fixed = finding({ id: 'F11', status: 'fixed', fixedIn: 'x' })
+    const out: AgentOutput = { previous: [{ id: 'F11', status: 'reopened', note: 'back' }], findings: [] }
+    const { state } = reconcile({ ...stateWith(...open, fixed), ruleOverrides: { 'single-concern': o } }, out, ctx)
+    expect(state.findings.filter((f) => f.status === 'open')).toHaveLength(11)
+    expect(state.overflow ?? 0).toBe(0)
+    expect(verdict({ ...state, findings: state.findings.map((f) => ({ ...f, override: o })) }, BUILTIN_RULES)).toBe('fail')
+  })
+})

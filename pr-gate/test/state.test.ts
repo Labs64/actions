@@ -86,7 +86,8 @@ test('a rule named like an Object.prototype member is not treated as overridden'
   expect(verdict({ ...emptyState(), findings: [g] }, ctorRules)).toBe('fail')
 })
 test('overflow round-trips and blocks the verdict', () => {
-  const s = { ...emptyState(), nextId: 2, overflow: 3 }
+  const open = Array.from({ length: 10 }, (_, i) => ({ ...f, id: `F${i + 1}`, title: 't', explanation: 'e', override: o }))
+  const s = { ...emptyState(), nextId: 11, findings: open, overflow: 3 }
   expect(decodeState(encodeState(s)).state).toEqual(s)
   expect(verdict(s, rules)).toBe('fail')
   expect(verdict({ ...s, overflow: 0 }, rules)).toBe('pass')
@@ -128,4 +129,10 @@ test('encodeState keeps fixed findings lean and open findings whole', () => {
     history: history.slice(-2),
   })
   expect(open).toEqual({ ...full, id: 'F2', status: 'open', history: history.slice(-5) })
+})
+test('more than 10 open findings block even without overflow and with every override', () => {
+  const open = Array.from({ length: 11 }, (_, i) => ({ ...f, id: `F${i + 1}`, override: o }))
+  const s = { ...emptyState(), nextId: 12, findings: open, ruleOverrides: { 'pr-size': o } }
+  expect(verdict(s, rules)).toBe('fail')
+  expect(verdict({ ...s, findings: open.slice(0, 10) }, rules)).toBe('pass')
 })

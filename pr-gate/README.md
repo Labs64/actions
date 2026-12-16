@@ -38,7 +38,7 @@ Triggers and permissions stay in the caller, because a called workflow cannot gr
 
 To make the gate block merges, mark its check as required in branch protection (or a ruleset). The check is named after the job, `pr-gate` (shown as `pr-gate / pr-gate` when called through the reusable workflow). With `on-error: pass` (the default), a run in which the gate itself fails, for example when the model provider is down, shows as green. When the agent failed, the summary comment says the verdict was not evaluated.
 
-At most 10 findings are unresolved at a time. If the agent reports more, the extra ones are not stored and the pull request is blocked as a no-go: split it or rework it. Overrides do not lift this; the next run with 10 or fewer unresolved findings does.
+More than 10 unresolved findings make the pull request a no-go: it is blocked, and the summary says to split it or rework it. New findings beyond 10 are not stored but still count, and so do reopened ones. Overrides do not lift this; the next run with 10 or fewer unresolved findings does.
 
 The workflow skips:
 

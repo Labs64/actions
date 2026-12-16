@@ -141,9 +141,14 @@ export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity
   return rule.severity
 }
 
+/** Open findings plus those not stored because of the limit. */
+export function unresolvedCount(s: State): number {
+  return s.findings.filter((f) => f.status === 'open').length + (s.overflow ?? 0)
+}
+
 export function verdict(s: State, rules: Rule[]): 'pass' | 'fail' {
-  // Too many findings is a no-go that no override lifts.
-  if ((s.overflow ?? 0) > 0) return 'fail'
+  // Too many unresolved findings is a no-go that no override lifts.
+  if (unresolvedCount(s) > MAX_OPEN_FINDINGS) return 'fail'
   return s.findings.some((f) => f.status === 'open' && effectiveSeverity(f, rules, s) === 'blocking')
     ? 'fail'
     : 'pass'

@@ -7,6 +7,7 @@ import {
   effectiveSeverity,
   encodeState,
   ruleOverride,
+  unresolvedCount,
   verdict,
 } from './state.js'
 import { truncate } from './text.js'
@@ -131,10 +132,10 @@ function renderMinimal(s: State, rules: Rule[], ctx: SummaryContext): string {
 }
 
 function overflowNotice(s: State): string[] {
-  const overflow = s.overflow ?? 0
-  if (overflow === 0) return []
+  const unresolved = unresolvedCount(s)
+  if (unresolved <= MAX_OPEN_FINDINGS) return []
   return [
-    `More than ${MAX_OPEN_FINDINGS} unresolved findings (${MAX_OPEN_FINDINGS + overflow} reported). ` +
+    `More than ${MAX_OPEN_FINDINGS} unresolved findings (${unresolved} reported). ` +
       'This pull request is a no-go as it stands: split it or rework it.',
   ]
 }

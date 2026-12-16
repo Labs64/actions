@@ -168,9 +168,11 @@ shadowing).
    the check.
    At most 10 findings are unresolved (open) at a time, whatever their severity
    or overrides (user decision). New findings beyond that are not stored; their
-   count is saved in the state as `overflow`, and while it is above zero the
-   verdict is blocked, whatever the overrides, and the summary says the pull
-   request is a no-go: split it or rework it. Each reconciled run recounts it.
+   count is saved in the state as `overflow`. While open findings plus overflow
+   exceed 10 (reopened findings count too), the verdict is blocked, whatever
+   the overrides, and the summary says the pull request is a no-go: split it or
+   rework it. Each reconciled run recounts the overflow. The agent is told to
+   report at most 10 unresolved findings, most important first.
 
 ### Findings schema (agent output)
 

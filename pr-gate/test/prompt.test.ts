@@ -145,3 +145,11 @@ describe('buildPrompt', () => {
     expect(p).not.toContain('y'.repeat(2000))
   })
 })
+
+describe('buildPrompt findings limit', () => {
+  it('tells the agent to report at most 10 unresolved findings', () => {
+    expect(buildPrompt(base())).toContain(
+      '- Report at most 10 unresolved findings in total (previous open ones count), most important first; more than 10 makes the PR a no-go on its own.',
+    )
+  })
+})

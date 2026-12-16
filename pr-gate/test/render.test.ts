@@ -304,3 +304,18 @@ describe('minimal summary', () => {
     expect(saved.findings.map((f) => f.id)).toEqual(open.map((f) => f.id))
   })
 })
+
+describe('open findings above the limit after a reopen', () => {
+  it('blocks and counts the open findings in the notice', () => {
+    const o = { by: 'alice', reason: 'ok', at: 't' }
+    const open = Array.from({ length: 11 }, (_, i) => finding({ id: `F${i + 1}`, override: o }))
+    const b = renderSummary(state(open, { ruleOverrides: { 'single-concern': o } }), BUILTIN_RULES, ctx)
+    expect(b).toContain('More than 10 unresolved findings (11 reported).')
+    expect(b).toContain('**Verdict: blocked**')
+  })
+
+  it('counts open findings plus overflow', () => {
+    const open = Array.from({ length: 10 }, (_, i) => finding({ id: `F${i + 1}` }))
+    expect(renderSummary(state(open, { overflow: 2 }), BUILTIN_RULES, ctx)).toContain('(12 reported)')
+  })
+})
