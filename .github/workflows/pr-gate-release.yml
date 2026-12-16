@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # All tags, to tell whether this release is the highest one.
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Check that action.yml points at this release
         id: version
@@ -41,7 +45,17 @@ jobs:
           tags: ghcr.io/labs64/pr-gate:${{ steps.version.outputs.value }}
 
       - name: Move the major version tag
+        # Only final releases (no prerelease suffix), and only the highest one, move v<major>.
         run: |
+          if ! grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$GITHUB_REF_NAME"; then
+            echo "Prerelease ${GITHUB_REF_NAME}: the major version tag stays where it is."
+            exit 0
+          fi
+          highest="$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)"
+          if [ "$highest" != "$GITHUB_REF_NAME" ]; then
+            echo "${GITHUB_REF_NAME} is not the highest release (${highest}): the major version tag stays where it is."
+            exit 0
+          fi
           version="${GITHUB_REF_NAME#v}"
           major="${version%%.*}"
           git tag -f "v${major}" "$GITHUB_SHA"
