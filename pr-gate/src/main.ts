@@ -65,6 +65,14 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+async function safeWriteSummary(deps: MainDeps, markdown: string): Promise<void> {
+  try {
+    await deps.writeSummary(markdown)
+  } catch (e) {
+    deps.log.warning(`Could not write the job summary: ${message(e)}`)
+  }
+}
+
 async function runCommand(
   config: Config,
   gh: GitHubPort,
@@ -129,24 +137,26 @@ export async function main(
     switch (eventName) {
       case 'pull_request': {
         try {
+          const pr = event.pull_request?.number
+          if (pr === undefined) throw new Error('pull_request event without pull_request payload')
           const gh = deps.createPort(config, env)
           const result = await deps.runGate({
             config,
             gh,
             runAgent: deps.runAgent,
             readFile: deps.readFile,
-            pr: event.pull_request!.number,
+            pr,
             now: () => new Date().toISOString(),
             log,
           })
-          await deps.writeSummary(result.summary)
+          await safeWriteSummary(deps, result.summary)
           return result.verdict === 'fail' ? 1 : 0
         } catch (e) {
           if (e instanceof ConfigError) throw e
           log.error(message(e))
           if (config.onError === 'fail') return 1
           log.warning('PR Gate could not evaluate this pull request; passing because on-error is "pass".')
-          await deps.writeSummary(`PR Gate failed: ${message(e)}`)
+          await safeWriteSummary(deps, `PR Gate failed: ${message(e)}`)
           return 0
         }
       }

@@ -176,4 +176,35 @@ describe('main: errors', () => {
     expect(await main({ ...env, PRGATE_ON_ERROR: 'fail' }, 'pull_request', prPayload, deps)).toBe(1)
     expect(mocks.log.error).toHaveBeenCalledWith(expect.stringContaining('boom'))
   })
+
+  it('keeps a fail verdict when the job summary cannot be written', async () => {
+    const { deps, mocks } = makeDeps({
+      runGate: vi.fn(async () => ({ verdict: 'fail' as const, summary: 'S' })),
+      writeSummary: vi.fn(async () => { throw new Error('disk full') }),
+    })
+    expect(await main({ ...env, PRGATE_ON_ERROR: 'pass' }, 'pull_request', prPayload, deps)).toBe(1)
+    expect(mocks.log.warning).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+  })
+
+  it('keeps a pass verdict when the job summary cannot be written', async () => {
+    const { deps, mocks } = makeDeps({ writeSummary: vi.fn(async () => { throw new Error('disk full') }) })
+    expect(await main({ ...env, PRGATE_ON_ERROR: 'fail' }, 'pull_request', prPayload, deps)).toBe(0)
+    expect(mocks.log.warning).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+  })
+
+  it('still passes on a gate exception when the failure summary cannot be written', async () => {
+    const { deps, mocks } = makeDeps({
+      runGate: vi.fn(async () => { throw new Error('boom') }),
+      writeSummary: vi.fn(async () => { throw new Error('disk full') }),
+    })
+    expect(await main({ ...env, PRGATE_ON_ERROR: 'pass' }, 'pull_request', prPayload, deps)).toBe(0)
+    expect(mocks.log.warning).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+  })
+
+  it('reports a pull_request event without a pull_request payload', async () => {
+    const { deps, mocks } = makeDeps()
+    expect(await main({ ...env, PRGATE_ON_ERROR: 'fail' }, 'pull_request', {}, deps)).toBe(1)
+    expect(mocks.log.error).toHaveBeenCalledWith('pull_request event without pull_request payload')
+    expect(mocks.runGate).not.toHaveBeenCalled()
+  })
 })
