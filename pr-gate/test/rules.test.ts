@@ -1,0 +1,33 @@
+import { expect, test } from 'vitest'
+import { BUILTIN_RULES } from '../src/rules/builtin.js'
+import { parseRulesFile } from '../src/rules/repo-file.js'
+import { resolveRules } from '../src/rules/resolve.js'
+
+test('builtin ids and severities', () =>
+  expect(BUILTIN_RULES.map(r => [r.id, r.severity])).toEqual([['pr-size','blocking'],['single-concern','blocking'],['no-mixed-cleanup','blocking']]))
+test('parse rules file', () => {
+  const { rules, warnings } = parseRulesFile('intro\n## a-rule (blocking)\nLine 1\nLine 2\n\n## b-rule (advisory)\nText\n## bad heading\nx')
+  expect(rules).toEqual([
+    { id: 'a-rule', severity: 'blocking', description: 'Line 1\nLine 2', source: 'repo' },
+    { id: 'b-rule', severity: 'advisory', description: 'Text', source: 'repo' },
+  ])
+  expect(warnings[0]).toMatch(/bad heading/)
+})
+test('empty rule body is a warning', () => expect(parseRulesFile('## x (blocking)\n').warnings[0]).toMatch(/x/))
+test('duplicate id keeps the first and warns', () => {
+  const { rules, warnings } = parseRulesFile('## a (blocking)\none\n## a (advisory)\ntwo')
+  expect(rules.map(r => [r.id, r.description])).toEqual([['a', 'one']])
+  expect(warnings[0]).toMatch(/a/)
+})
+test('repo rule shadowing builtin is rejected', () => {
+  const r = resolveRules(BUILTIN_RULES, [{ id: 'pr-size', severity: 'advisory', description: 'd', source: 'repo' }], new Map())
+  expect(r.active.find(x => x.id === 'pr-size')!.source).toBe('builtin')
+  expect(r.warnings[0]).toMatch(/pr-size/)
+})
+test('settings apply to builtin and repo rules', () => {
+  const r = resolveRules(BUILTIN_RULES, [{ id: 'x', severity: 'blocking', description: 'd', source: 'repo' }],
+    new Map([['pr-size', 'off'], ['x', 'advisory']]))
+  expect(r.active.map(a => [a.id, a.severity])).toEqual([['single-concern','blocking'],['no-mixed-cleanup','blocking'],['x','advisory']])
+})
+test('unknown setting id warns', () =>
+  expect(resolveRules(BUILTIN_RULES, [], new Map([['nope', 'off']])).warnings[0]).toMatch(/nope/))
