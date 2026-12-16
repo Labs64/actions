@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { type AgentOutput, AgentOutputError, parseAgentOutput } from './agent/output.js'
 import { type ThreadReply, buildPrompt } from './agent/prompt.js'
 import { AgentRunError, type runAgent as RunAgent } from './agent/run-opencode.js'
@@ -6,9 +5,8 @@ import { meetsPermission } from './commands/parse.js'
 import type { GitHubPort, PullInfo } from './github/port.js'
 import { reconcile, type ThreadAction } from './reconcile.js'
 import { renderSummary, renderThreadBody } from './render.js'
-import { BUILTIN_RULES, type Rule } from './rules/builtin.js'
-import { parseRulesFile } from './rules/repo-file.js'
-import { resolveRules } from './rules/resolve.js'
+import type { Rule } from './rules/builtin.js'
+import { loadRules } from './rules/load.js'
 import { countSize, type PrFile } from './size.js'
 import { type Finding, type State, decodeState, verdict } from './state.js'
 import type { Config, RepoRole } from './types.js'
@@ -100,15 +98,6 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
 
   const result = agentFailed ? (config.onError === 'pass' ? 'pass' : 'fail') : verdict(state, active)
   return { verdict: result, summary }
-}
-
-async function loadRules(deps: GateDeps, notices: string[]): Promise<Rule[]> {
-  const { config } = deps
-  const text = await deps.readFile(join(config.workspace, config.rulesFile))
-  const repo = text === null ? { rules: [], warnings: [] } : parseRulesFile(text)
-  const resolved = resolveRules(BUILTIN_RULES, repo.rules, config.ruleSettings)
-  notices.push(...repo.warnings, ...resolved.warnings)
-  return resolved.active
 }
 
 async function review(
