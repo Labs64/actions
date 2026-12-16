@@ -78,6 +78,9 @@ interface FakeOptions {
   permissions?: Record<string, RepoRole>
   openThread?: (target: { path: string; line?: number }) => ThreadRef | null
   setResolved?: (nodeId: string, resolved: boolean) => 'ok' | 'forbidden'
+  replyInThread?: (root: number) => void
+  /** Thrown by the findSummaryComment call with this 1-based index. */
+  findSummaryFailsOn?: number
 }
 
 function fakeGh(o: FakeOptions = {}) {
@@ -100,6 +103,7 @@ function fakeGh(o: FakeOptions = {}) {
     },
     async findSummaryComment(n) {
       record('findSummaryComment', [n])
+      if (o.findSummaryFailsOn === called('findSummaryComment').length) throw new Error('HTTP 502')
       const body = summaries.length > 1 ? summaries.shift()! : summaries[0]!
       return body === null ? null : { id: 1, body }
     },
@@ -115,6 +119,7 @@ function fakeGh(o: FakeOptions = {}) {
     },
     async replyInThread(n, root, body) {
       record('replyInThread', [n, root, body])
+      o.replyInThread?.(root)
     },
     async setResolved(nodeId, resolved) {
       record('setResolved', [nodeId, resolved])
@@ -643,5 +648,83 @@ describe('runGate merge before write', () => {
     const overridden = { ...reviewed, findings: [finding('F1', { override: { by: 'lead', reason: 'ok', at: NOW } })] }
     const t = setup({ summaries: [encodeState(reviewed), encodeState(overridden)] })
     expect((await t.run()).verdict).toBe('pass')
+  })
+})
+
+const THREADS_NOT_UPDATED = 'Some finding threads could not be updated; they will be retried on the next run.'
+
+describe('runGate GitHub errors', () => {
+  it('contains a failed thread action, keeps opened threads and still writes the summary', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 3, findings: [finding('F2', { thread: thread(10) })] })
+    const t = setup({
+      summaries: [encodeState(before)],
+      agent: agentText({
+        previous: [{ id: 'F2', status: 'fixed', note: 'Done' }],
+        findings: [{ rule: 'single-concern', title: 'New', explanation: 'x', anchor: 'src/b.ts' }],
+      }),
+      replyInThread: (root) => {
+        if (root === 10) throw new Error('HTTP 500')
+      },
+    })
+    const result = await t.run()
+    const state = t.savedState()
+    expect(state.findings.find((f) => f.id === 'F3')!.thread).toEqual({ commentId: 100, nodeId: 'T100', path: 'src/b.ts', level: 'file' })
+    expect(state.findings.find((f) => f.id === 'F2')!.status).toBe('fixed')
+    expect(result.summary.split(THREADS_NOT_UPDATED)).toHaveLength(2)
+    expect(t.log.warning).toHaveBeenCalledWith(expect.stringContaining('HTTP 500'))
+  })
+
+  it('treats a thrown openThread as no thread', async () => {
+    const t = setup({
+      agent: agentText({ findings: [{ rule: 'single-concern', title: 'New', explanation: 'x', anchor: 'src/b.ts' }] }),
+      openThread: () => {
+        throw new Error('HTTP 500')
+      },
+    })
+    const result = await t.run()
+    expect(t.savedState().findings[0]!.thread).toBeUndefined()
+    expect(result.summary).toContain(THREADS_NOT_UPDATED)
+  })
+
+  it('contains a thrown setResolved', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1', { thread: thread(10) })] })
+    const t = setup({
+      summaries: [encodeState(before)],
+      agent: agentText({ previous: [{ id: 'F1', status: 'fixed', note: 'Done' }] }),
+      setResolved: () => {
+        throw new Error('HTTP 500')
+      },
+    })
+    const result = await t.run()
+    expect(t.savedState().findings[0]!.status).toBe('fixed')
+    expect(result.summary).toContain(THREADS_NOT_UPDATED)
+    expect(result.summary).not.toContain(CONTENTS_WRITE)
+  })
+
+  it('writes the unmerged state when the re-read before writing fails', async () => {
+    const t = setup({ findSummaryFailsOn: 2 })
+    const result = await t.run()
+    expect(t.savedState().lastReviewedSha).toBe(HEAD)
+    expect(result.verdict).toBe('pass')
+    expect(t.log.warning).toHaveBeenCalledWith(expect.stringContaining('HTTP 502'))
+  })
+})
+
+describe('runGate rerun during the run', () => {
+  it('keeps a forceRerun a command set while the gate was running', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 1 })
+    const t = setup({ summaries: [encodeState(before), encodeState({ ...before, forceRerun: true })] })
+    await t.run()
+    const state = t.savedState()
+    expect(state.lastReviewedSha).toBe(HEAD)
+    expect(state.forceRerun).toBe(true)
+  })
+
+  it('clears a forceRerun that was already set when the run started', async () => {
+    const before = stateWith({ lastReviewedSha: HEAD, nextId: 1, forceRerun: true })
+    const t = setup({ summaries: [encodeState(before)] })
+    await t.run()
+    expect(t.runAgent).toHaveBeenCalledTimes(1)
+    expect(t.savedState().forceRerun).toBeUndefined()
   })
 })

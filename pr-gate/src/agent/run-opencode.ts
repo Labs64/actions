@@ -19,6 +19,10 @@ export function agentEnv(env: Record<string, string | undefined>): Record<string
   return out
 }
 
+function duration(ms: number): string {
+  return ms >= 60_000 ? `${Number((ms / 60_000).toFixed(2))} min` : `${Number((ms / 1000).toFixed(2))} s`
+}
+
 export function runAgent(
   prompt: string,
   opts: { model: string; apiKey: string; cwd: string; timeoutMs: number },
@@ -44,24 +48,25 @@ export function runAgent(
       clearTimeout(timer)
       fn()
     }
+    // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
+    const fail = (message: string): void =>
+      finish(() => reject(new AgentRunError(opts.apiKey ? message.replaceAll(opts.apiKey, '***') : message)))
 
     const timer = setTimeout(() => {
       child.kill('SIGTERM')
       killTimer = setTimeout(() => child.kill('SIGKILL'), KILL_GRACE_MS)
       killTimer.unref()
-      finish(() => reject(new AgentRunError(`OpenCode timed out after ${Math.round(opts.timeoutMs / 1000)} s`)))
+      fail(`OpenCode timed out after ${duration(opts.timeoutMs)}`)
     }, opts.timeoutMs)
 
-    child.on('error', (e) => finish(() => reject(new AgentRunError(`OpenCode could not be started: ${e.message}`))))
+    child.on('error', (e) => fail(`OpenCode could not be started: ${e.message}`))
     child.on('exit', () => clearTimeout(killTimer))
-    child.on('close', (code, signal) =>
-      finish(() => {
-        if (code === 0) return resolve(extractFinalText(stdout))
-        const detail =
-          extractRunError(stdout) ??
-          `${code === null ? `signal ${signal}` : `exit code ${code}`}${stderr.trim() ? `: ${stderr.trim()}` : ''}`
-        reject(new AgentRunError(`OpenCode failed: ${detail}`))
-      }),
-    )
+    child.on('close', (code, signal) => {
+      if (code === 0) return finish(() => resolve(extractFinalText(stdout)))
+      const detail =
+        extractRunError(stdout) ??
+        `${code === null ? `signal ${signal}` : `exit code ${code}`}${stderr.trim() ? `: ${stderr.trim()}` : ''}`
+      fail(`OpenCode failed: ${detail}`)
+    })
   })
 }

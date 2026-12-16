@@ -15,6 +15,8 @@ import type { Config, RepoRole } from './types.js'
 
 export const CONTENTS_WRITE_NOTICE =
   'Finding threads are not resolved automatically: grant the workflow `contents: write` to enable it.'
+export const THREADS_NOT_UPDATED_NOTICE =
+  'Some finding threads could not be updated; they will be retried on the next run.'
 
 export interface Logger {
   info(msg: string): void
@@ -58,6 +60,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
   const decoded = decodeState((await gh.findSummaryComment(n))?.body ?? null)
   if (decoded.warning) notices.push(decoded.warning)
   let state = decoded.state
+  const rerunAtStart = state.forceRerun === true
   let agentFailed = false
 
   if (state.lastReviewedSha === pull.headSha && !state.forceRerun) {
@@ -87,7 +90,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
     }
   }
 
-  state = await mergeOverrides(gh, n, state)
+  state = await mergeBeforeWrite(deps, state, rerunAtStart)
 
   const summary = renderSummary(state, active, {
     threadUrl: (f) => (f.thread ? gh.threadUrl(n, f.thread.commentId) : undefined),
@@ -173,24 +176,43 @@ async function applyActions(
   const { gh, pr: n } = deps
   const byId = new Map(state.findings.map((f) => [f.id, f]))
   let forbidden = false
+  let failed = false
 
-  const setResolved = async (f: Finding, resolved: boolean): Promise<void> => {
-    const nodeId = f.thread?.nodeId
-    if (typeof nodeId !== 'string') return
-    if ((await gh.setResolved(nodeId, resolved)) === 'forbidden') forbidden = true
+  // A GitHub error on one thread must not lose the thread refs already opened in this run:
+  // the summary still has to be written, or the next run would open duplicate threads.
+  const attempt = async (what: string, f: Finding, fn: () => Promise<void>): Promise<boolean> => {
+    try {
+      await fn()
+      return true
+    } catch (e) {
+      deps.log.warning(`Could not ${what} for ${f.id}: ${(e as Error).message}`)
+      failed = true
+      return false
+    }
   }
+
+  const reply = (f: Finding, text: string): Promise<boolean> =>
+    attempt('reply in the thread', f, async () => {
+      if (f.thread) await gh.replyInThread(n, f.thread.commentId, text)
+    })
+
+  const setResolved = (f: Finding, resolved: boolean): Promise<boolean> =>
+    attempt(resolved ? 'resolve the thread' : 'unresolve the thread', f, async () => {
+      const nodeId = f.thread?.nodeId
+      if (typeof nodeId !== 'string') return
+      if ((await gh.setResolved(nodeId, resolved)) === 'forbidden') forbidden = true
+    })
 
   const open = async (f: Finding): Promise<void> => {
     const target = f.location ? { path: f.location.path, line: f.location.line } : f.anchor ? { path: f.anchor } : null
     if (target === null) return
     const body = renderThreadBody(f, f.location ? 'line' : 'file')
-    const ref = await gh.openThread(n, headSha, body, target, fallbackPath)
-    if (ref === null) {
-      deps.log.warning(`Could not open a thread for ${f.id}; it is listed in the summary only.`)
-      delete f.thread
-    } else {
-      f.thread = ref
-    }
+    delete f.thread
+    await attempt('open a thread', f, async () => {
+      const ref = await gh.openThread(n, headSha, body, target, fallbackPath)
+      if (ref === null) deps.log.warning(`Could not open a thread for ${f.id}; it is listed in the summary only.`)
+      else f.thread = ref
+    })
   }
 
   for (const action of actions) {
@@ -201,27 +223,35 @@ async function applyActions(
         await open(f)
         break
       case 'reply':
-        if (f.thread) await gh.replyInThread(n, f.thread.commentId, action.text)
+        await reply(f, action.text)
         break
       case 'resolve':
       case 'unresolve':
         await setResolved(f, action.kind === 'resolve')
         break
       case 'move':
-        if (f.thread) {
-          await gh.replyInThread(n, f.thread.commentId, action.text)
-          await setResolved(f, true)
-        }
+        await reply(f, action.text)
+        await setResolved(f, true)
         await open(f)
         break
     }
   }
   if (forbidden) notices.push(CONTENTS_WRITE_NOTICE)
+  if (failed) notices.push(THREADS_NOT_UPDATED_NOTICE)
 }
 
-/** Commands are the only writers of overrides, so the comment's current overrides win. */
-async function mergeOverrides(gh: GitHubPort, n: number, state: State): Promise<State> {
-  const comment = await gh.findSummaryComment(n)
+/**
+ * Commands may write the summary while the gate runs. They are the only writers of overrides,
+ * so the comment's current overrides win, and a rerun requested during this run is kept.
+ */
+async function mergeBeforeWrite(deps: GateDeps, state: State, rerunAtStart: boolean): Promise<State> {
+  let comment: { body: string } | null
+  try {
+    comment = await deps.gh.findSummaryComment(deps.pr)
+  } catch (e) {
+    deps.log.warning(`Could not re-read the summary before writing; overrides were not merged: ${(e as Error).message}`)
+    return state
+  }
   if (comment === null) return state
   const fresh = decodeState(comment.body)
   if (fresh.warning) return state
@@ -234,5 +264,7 @@ async function mergeOverrides(gh: GitHubPort, n: number, state: State): Promise<
     else delete merged.override
     return merged
   })
-  return { ...state, findings, ruleOverrides: fresh.state.ruleOverrides }
+  const merged: State = { ...state, findings, ruleOverrides: fresh.state.ruleOverrides }
+  if (fresh.state.forceRerun === true && !rerunAtStart) merged.forceRerun = true
+  return merged
 }

@@ -41,12 +41,15 @@ function oneOf<T extends string>(env: Env, name: string, allowed: readonly T[], 
   return value as T
 }
 
-function positiveInt(env: Env, name: string, fallback: number): number {
+function positiveInt(env: Env, name: string, fallback: number, max?: number): number {
   const value = input(env, name)
   if (value === undefined) return fallback
   const n = Number(value)
   if (!Number.isInteger(n) || n < 1) {
     throw new ConfigError(`Invalid ${name}: "${value}" (expected a positive integer)`)
+  }
+  if (max !== undefined && n > max) {
+    throw new ConfigError(`Invalid ${name}: "${value}" (at most ${max})`)
   }
   return n
 }
@@ -82,7 +85,7 @@ export function readConfig(env: Env): Config {
     rulesFile: input(env, 'rules-file') ?? '.github/pr-gate-rules.md',
     sizeLimit: positiveInt(env, 'size-limit', 400),
     sizeExclude: sizeExclude === undefined ? [...DEFAULT_SIZE_EXCLUDE] : lines(sizeExclude),
-    timeoutMinutes: positiveInt(env, 'timeout-minutes', 10),
+    timeoutMinutes: positiveInt(env, 'timeout-minutes', 10, 360),
     onError: oneOf(env, 'on-error', ['pass', 'fail'], 'pass'),
     overridePermission: oneOf(env, 'override-permission', ['write', 'maintain', 'admin'], 'write'),
     workspace: env.GITHUB_WORKSPACE || '/github/workspace',

@@ -35,3 +35,7 @@ test('bad numbers and enums', () => {
 })
 test('size-exclude replaces defaults', () =>
   expect(readConfig({ ...base, PRGATE_SIZE_EXCLUDE: 'a/**\n\nb/**' }).sizeExclude).toEqual(['a/**', 'b/**']))
+test('timeout-minutes is capped at 360', () => {
+  expect(readConfig({ ...base, PRGATE_TIMEOUT_MINUTES: '360' }).timeoutMinutes).toBe(360)
+  expect(() => readConfig({ ...base, PRGATE_TIMEOUT_MINUTES: '361' })).toThrow(/timeout-minutes.*360/)
+})

@@ -82,8 +82,19 @@ console.log(JSON.stringify({ type: 'text', part: { text: 'final answer' } }))
     const started = Date.now()
     const err = await runAgent('p', { ...opts(), timeoutMs: 200 }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(AgentRunError)
-    expect((err as Error).message).toMatch(/timed out/)
+    expect((err as Error).message).toMatch(/timed out after 0\.2 s/)
     expect(Date.now() - started).toBeLessThan(5_000)
+  })
+
+  it('redacts the API key from the error message', async () => {
+    await fakeOpencode(`
+process.stderr.write('auth failed for key ' + process.env.OPENROUTER_API_KEY + ' (' + process.env.OPENROUTER_API_KEY + ')')
+process.exit(1)
+`)
+    const err = await runAgent('p', opts()).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    expect((err as Error).message).not.toContain('sk-or-test')
+    expect((err as Error).message).toContain('auth failed for key *** (***)')
   })
 
   it('reports the OpenCode error event on a non-zero exit', async () => {
