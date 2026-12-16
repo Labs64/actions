@@ -1,0 +1,50 @@
+import { expect, test } from 'vitest'
+import type { Rule } from '../src/rules/builtin.js'
+import { decodeState, effectiveSeverity, emptyState, encodeState, verdict } from '../src/state.js'
+import type { Finding, Override } from '../src/state.js'
+
+const o: Override = { by: 'alice', reason: 'ok', at: '2026-12-16T00:00:00Z' }
+const rules = [{ id: 'pr-size', severity: 'blocking', description: '', source: 'builtin' }] as Rule[]
+const f = { id: 'F1', rule: 'pr-size', status: 'open', history: [] } as unknown as Finding
+
+test('emptyState shape', () =>
+  expect(emptyState()).toEqual({ version: 1, nextId: 1, findings: [], ruleOverrides: {} }))
+
+test('round trip', () => {
+  const s = { ...emptyState(), nextId: 3 }
+  expect(decodeState(`hi\n${encodeState(s)}`).state).toEqual(s)
+})
+test('round trip with a finding', () => {
+  const s = { ...emptyState(), nextId: 2, findings: [{ ...f, title: 't', explanation: 'e', override: o }] }
+  expect(decodeState(encodeState(s)).state).toEqual(s)
+})
+test('marker format', () => expect(encodeState(emptyState())).toMatch(/^<!-- pr-gate:state [A-Za-z0-9+/=]+ -->$/))
+test('missing marker → empty, no warning', () => expect(decodeState('no marker')).toEqual({ state: emptyState() }))
+test('null body → empty, no warning', () => expect(decodeState(null)).toEqual({ state: emptyState() }))
+test('corrupted marker → empty with warning, nextId above visible ids', () => {
+  const r = decodeState('see F7 and F12\n<!-- pr-gate:state !!!notbase64 -->')
+  expect(r.warning).toMatch(/state/)
+  expect(r.state.nextId).toBe(13)
+})
+test('valid base64 but wrong shape → warning', () => {
+  const bad = Buffer.from(JSON.stringify({ version: 2 })).toString('base64')
+  const r = decodeState(`<!-- pr-gate:state ${bad} -->`)
+  expect(r.warning).toMatch(/state/)
+  expect(r.state.nextId).toBe(1)
+})
+test('effective severity', () => {
+  expect(effectiveSeverity(f, rules, emptyState())).toBe('blocking')
+  expect(effectiveSeverity({ ...f, mechanical: true }, rules, emptyState())).toBe('advisory')
+  expect(effectiveSeverity({ ...f, override: o }, rules, emptyState())).toBe('overridden')
+  expect(effectiveSeverity(f, rules, { ...emptyState(), ruleOverrides: { 'pr-size': o } })).toBe('overridden')
+  expect(effectiveSeverity(f, [], emptyState())).toBe('inactive')
+})
+test('mechanical downgrade applies to pr-size only', () => {
+  const other = [{ id: 'single-concern', severity: 'blocking', description: '', source: 'builtin' }] as Rule[]
+  expect(effectiveSeverity({ ...f, rule: 'single-concern', mechanical: true }, other, emptyState())).toBe('blocking')
+})
+test('verdict fails only on open non-overridden blocking', () => {
+  expect(verdict({ ...emptyState(), findings: [{ ...f }] }, rules)).toBe('fail')
+  expect(verdict({ ...emptyState(), findings: [{ ...f, status: 'fixed' }] }, rules)).toBe('pass')
+  expect(verdict({ ...emptyState(), findings: [{ ...f, override: o }] }, rules)).toBe('pass')
+})
