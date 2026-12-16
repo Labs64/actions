@@ -1,0 +1,102 @@
+import type { Rule } from './rules/builtin.js'
+import { type Finding, type Override, type State, effectiveSeverity, encodeState, verdict } from './state.js'
+
+export const FILE_LEVEL_NOTE = 'Applies to the whole PR; anchored here because GitHub requires a file.'
+
+// Text from the PR, the agent or users must never open or close an HTML comment,
+// or it could forge the pr-gate:state / pr-gate:summary markers.
+export function neutralize(text: string): string {
+  return text.replaceAll('<!--', '&lt;!--').replaceAll('-->', '--&gt;')
+}
+
+function oneLine(text: string): string {
+  return neutralize(text).replace(/\s+/g, ' ').trim()
+}
+
+function indent(text: string, prefix: string): string {
+  return neutralize(text)
+    .split('\n')
+    .map((l) => (l.length > 0 ? prefix + l : l))
+    .join('\n')
+}
+
+function splitList(f: Finding, prefix: string): string[] {
+  return (f.split ?? []).map((p) => `${prefix}- ${oneLine(p.concern)}: ${p.files.map(oneLine).join(', ')}`)
+}
+
+function overrideFor(f: Finding, s: State): Override | undefined {
+  return f.override ?? s.ruleOverrides[f.rule]
+}
+
+function findingLine(f: Finding, s: State, url: string | undefined, kind: 'blocking' | 'advisory' | 'fixed'): string {
+  let text = `**${f.id}** \`${oneLine(f.rule)}\` — ${oneLine(f.title)}`
+  if (url) text += ` ([thread](${url}))`
+  if (kind === 'fixed') return `- ~~${text}~~ — fixed in ${(f.fixedIn ?? '').slice(0, 7)}`
+  const o = overrideFor(f, s)
+  if (o) text += ` — overridden by @${oneLine(o.by)}: ${oneLine(o.reason)}`
+  return `- ${text}`
+}
+
+function findingBlock(f: Finding, s: State, url: string | undefined, kind: 'blocking' | 'advisory' | 'fixed'): string[] {
+  const lines = [findingLine(f, s, url, kind)]
+  if (kind !== 'fixed') {
+    lines.push(indent(f.explanation, '  '))
+    lines.push(...splitList(f, '  '))
+  }
+  return lines
+}
+
+export function renderSummary(
+  s: State,
+  rules: Rule[],
+  ctx: { threadUrl: (f: Finding) => string | undefined; notices: string[] },
+): string {
+  const blocking: Finding[] = []
+  const advisory: Finding[] = []
+  const fixed: Finding[] = []
+  for (const f of s.findings) {
+    if (f.status === 'fixed') {
+      fixed.push(f)
+      continue
+    }
+    const sev = effectiveSeverity(f, rules, s)
+    if (sev === 'blocking') blocking.push(f)
+    else if (sev === 'advisory' || sev === 'overridden') advisory.push(f)
+  }
+
+  const out: string[] = [
+    '<!-- pr-gate:summary -->',
+    '## PR Gate',
+    '',
+    verdict(s, rules) === 'fail' ? '**Verdict: blocked**' : '**Verdict: passed**',
+    '',
+  ]
+  const section = (title: string, list: Finding[], kind: 'blocking' | 'advisory' | 'fixed'): void => {
+    if (list.length === 0) return
+    out.push(`### ${title}`, '')
+    for (const f of list) out.push(...findingBlock(f, s, ctx.threadUrl(f), kind))
+    out.push('')
+  }
+  section('Blocking', blocking, 'blocking')
+  section('Advisory', advisory, 'advisory')
+  section('Fixed', fixed, 'fixed')
+  if (blocking.length + advisory.length + fixed.length === 0) out.push('No findings.', '')
+
+  const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : [])]
+  if (notices.length > 0) {
+    out.push('### Gate notices', '')
+    for (const n of notices) out.push(`- ${oneLine(n)}`)
+    out.push('')
+  }
+  out.push(encodeState(s))
+  return out.join('\n')
+}
+
+export function renderThreadBody(f: Finding, level: 'line' | 'file'): string {
+  const lines: string[] = []
+  if (level === 'file') lines.push(FILE_LEVEL_NOTE, '')
+  lines.push(`**${f.id}** \`${oneLine(f.rule)}\` — ${oneLine(f.title)}`, '', neutralize(f.explanation))
+  const list = splitList(f, '')
+  if (list.length > 0) lines.push('', ...list)
+  return lines.join('\n')
+}
