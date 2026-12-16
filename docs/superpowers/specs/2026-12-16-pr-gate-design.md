@@ -262,8 +262,13 @@ size.
   finding. The gate leaves the thread resolved (no fights over UI state) and
   keeps the finding in the summary as open; overrides go through commands.
 
-Builder to verify early: that the workflow `GITHUB_TOKEN` with
-`pull-requests: write` may resolve and unresolve review threads via GraphQL.
+Verified (see `pr-gate/docs/platform-notes.md`): the workflow `GITHUB_TOKEN`
+may resolve and unresolve review threads only with `contents: write`; with
+`contents: read` GraphQL returns FORBIDDEN. The standard setup grants
+`contents: write`. If a repository keeps `contents: read`, the gate degrades:
+it still posts the "Fixed in …" / "Reopened in …" replies and updates the
+summary, skips resolving, and the summary's notices say that threads are not
+resolved without `contents: write`.
 
 ### Failures of the gate itself
 
@@ -326,7 +331,7 @@ on:
   pull_request_review_comment:
     types: [created]
 permissions:
-  contents: read
+  contents: write   # resolves finding threads; `read` works with a notice
   pull-requests: write
   actions: write
 jobs:
@@ -352,8 +357,10 @@ jobs:
   Residual risk accepted: a wrong `fixed` verdict is visible in the thread and
   summary, and `/pr-gate rerun` re-checks.
 - Fork PRs are skipped, so the workflow never needs `pull_request_target`.
-- Required workflow permissions: `contents: read`, `pull-requests: write`,
-  `actions: write` (to re-run the gate after an override).
+- Required workflow permissions: `contents: write` (only to resolve finding
+  threads; `contents: read` works with a notice), `pull-requests: write`,
+  `actions: write` (to re-run the gate after an override). The token stays in
+  the action's own code; the agent never sees it.
 - Comment-triggered runs use the workflow from the default branch and never run
   the agent on command text; commands are parsed by the action's own code and the
   commenter's permission is checked via the API before anything is changed.
@@ -404,7 +411,7 @@ on:
   pull_request_review_comment:
     types: [created]
 permissions:
-  contents: read
+  contents: write   # resolves finding threads; `read` works with a notice
   pull-requests: write
   actions: write
 jobs:
