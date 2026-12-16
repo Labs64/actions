@@ -150,7 +150,9 @@ export async function main(
             log,
           })
           await safeWriteSummary(deps, result.summary)
-          return result.verdict === 'fail' ? 1 : 0
+          if (result.verdict !== 'fail') return 0
+          log.error('PR Gate verdict: blocked')
+          return 1
         } catch (e) {
           if (e instanceof ConfigError) throw e
           log.error(message(e))

@@ -70,6 +70,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
     let out: AgentOutput | null = null
     try {
       if (modelRules.length === 0) log.info('No active rule needs the model; skipping the agent.')
+      else if (files.length === 0) log.info('The pull request changes no files; skipping the agent.')
       else out = await review(deps, pull, files, size, state, modelRules)
       if (out !== null && out.findings.length > MAX_NEW_FINDINGS) {
         notices.push(TOO_MANY_FINDINGS_NOTICE)
@@ -100,6 +101,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
   const summary = renderSummary(state, active, {
     threadUrl: (f) => (f.thread ? gh.threadUrl(n, f.thread.commentId) : undefined),
     notices,
+    agentFailed,
   })
   await gh.upsertSummaryComment(n, summary)
 

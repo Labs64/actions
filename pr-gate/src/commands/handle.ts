@@ -2,7 +2,7 @@ import type { Logger } from '../gate.js'
 import type { GitHubPort } from '../github/port.js'
 import { neutralize, renderSummary } from '../render.js'
 import { loadRules } from '../rules/load.js'
-import { decodeState, type Finding, type State } from '../state.js'
+import { decodeState, type Finding, ruleOverride, type State } from '../state.js'
 import type { Config } from '../types.js'
 import { meetsPermission, parseCommand, type Command, type Target } from './parse.js'
 
@@ -110,10 +110,19 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
         : reason === ''
           ? `Overridden by @${by}`
           : `Overridden by @${by}: ${reason}`
-    await gh.replyInThread(n, finding.thread.commentId, text)
+    // The override is saved; a failed thread reply must not stop the re-run and the confirmation.
+    try {
+      await gh.replyInThread(n, finding.thread.commentId, text)
+    } catch (e) {
+      log.warning(`Could not reply in the thread of ${finding.id}: ${(e as Error).message}`)
+    }
   }
 
   const outcome = await gh.rerunLatestGateRun(deps.runId, pull.headSha)
+  // A running gate keeps the rerun flag but re-reviews only on its next run, which nothing triggers.
+  if (command.kind === 'rerun' && outcome === 'in-progress') {
+    return say('A gate run is in progress; comment /pr-gate rerun again after it finishes.')
+  }
   await say(`${confirmation}${rerunNote(outcome)}`)
 }
 
@@ -141,7 +150,7 @@ function validate(command: Valid, target: Target, state: State, activeIds: Set<s
     return null
   }
   if (!activeIds.has(target.id)) return `Unknown or disabled rule \`${target.id}\`.`
-  if (command.kind === 'revoke' && !state.ruleOverrides[target.id]) return `Nothing to revoke for ${target.id}.`
+  if (command.kind === 'revoke' && !ruleOverride(state, target.id)) return `Nothing to revoke for ${target.id}.`
   return null
 }
 

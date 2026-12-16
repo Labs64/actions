@@ -239,3 +239,18 @@ describe('summary size', () => {
     expect(decodeState(b).state.findings).toHaveLength(120)
   })
 })
+
+describe('render edge cases', () => {
+  it('renders a rule named constructor without treating it as overridden', () => {
+    const rules = [{ id: 'constructor', severity: 'blocking' as const, description: 'd', source: 'repo' as const }]
+    const b = renderSummary(state([finding({ rule: 'constructor' })]), rules, ctx)
+    expect(b).toContain('**Verdict: blocked**')
+    expect(b).not.toContain('overridden by')
+  })
+
+  it('says the verdict was not evaluated when the agent failed', () => {
+    const b = renderSummary(state([finding({})]), BUILTIN_RULES, { ...ctx, agentFailed: true })
+    expect(b).toContain('**Verdict: not evaluated (agent error)**')
+    expect(b).not.toContain('**Verdict: blocked**')
+  })
+})

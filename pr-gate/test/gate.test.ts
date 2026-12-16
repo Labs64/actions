@@ -503,6 +503,12 @@ describe('runGate agent failure', () => {
     expect(t.log.warning).toHaveBeenCalled()
   })
 
+  it('says the verdict was not evaluated', async () => {
+    const t = setup({ summaries: [encodeState(previous)], agent: new AgentRunError('boom') })
+    const result = await t.run()
+    expect(result.summary).toContain('**Verdict: not evaluated (agent error)**')
+  })
+
   it('fails with on-error fail', async () => {
     const t = setup({
       summaries: [encodeState({ ...previous, findings: [] })],
@@ -563,6 +569,14 @@ describe('runGate model need', () => {
     ])
     expect(t.savedState().findings[0]!.status).toBe('fixed')
     expect(result.verdict).toBe('pass')
+  })
+
+  it('does not call the agent for a pull request without changed files', async () => {
+    const t = setup({ files: [] })
+    const result = await t.run()
+    expect(t.runAgent).not.toHaveBeenCalled()
+    expect(result.verdict).toBe('pass')
+    expect(t.savedState().lastReviewedSha).toBe(HEAD)
   })
 
   it('calls the agent for pr-size alone when the PR is over the limit', async () => {

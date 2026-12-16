@@ -78,3 +78,10 @@ test('encoding keeps only the last 5 history entries per finding', () => {
   expect(decoded.findings[0]!.history.map((h) => h.text)).toEqual(['h2', 'h3', 'h4', 'h5', 'h6'])
   expect(s.findings[0]!.history).toHaveLength(7)
 })
+
+test('a rule named like an Object.prototype member is not treated as overridden', () => {
+  const ctorRules = [{ id: 'constructor', severity: 'blocking', description: '', source: 'repo' }] as Rule[]
+  const g = { ...f, rule: 'constructor' }
+  expect(effectiveSeverity(g, ctorRules, emptyState())).toBe('blocking')
+  expect(verdict({ ...emptyState(), findings: [g] }, ctorRules)).toBe('fail')
+})

@@ -100,10 +100,15 @@ export function decodeState(commentBody: string | null): { state: State; warning
   }
 }
 
+/** The override for a rule; an own-property lookup, so a rule named `constructor` is not overridden. */
+export function ruleOverride(s: State, ruleId: string): Override | undefined {
+  return Object.hasOwn(s.ruleOverrides, ruleId) ? s.ruleOverrides[ruleId] : undefined
+}
+
 export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity | 'overridden' | 'inactive' {
   const rule = rules.find((r) => r.id === f.rule)
   if (!rule) return 'inactive'
-  if (f.override || s.ruleOverrides[f.rule]) return 'overridden'
+  if (f.override || ruleOverride(s, f.rule)) return 'overridden'
   if (f.mechanical === true && f.rule === 'pr-size') return 'advisory'
   return rule.severity
 }

@@ -1,5 +1,5 @@
 import type { Rule } from './rules/builtin.js'
-import { type Finding, type Override, type State, effectiveSeverity, encodeState, verdict } from './state.js'
+import { type Finding, type Override, type State, effectiveSeverity, encodeState, ruleOverride, verdict } from './state.js'
 import { truncate } from './text.js'
 
 export const FILE_LEVEL_NOTE = 'Applies to the whole PR; anchored here because GitHub requires a file.'
@@ -35,7 +35,7 @@ function splitList(f: Finding, prefix: string): string[] {
 }
 
 function overrideFor(f: Finding, s: State): Override | undefined {
-  return f.override ?? s.ruleOverrides[f.rule]
+  return f.override ?? ruleOverride(s, f.rule)
 }
 
 function findingLine(f: Finding, s: State, url: string | undefined, kind: 'blocking' | 'advisory' | 'fixed'): string {
@@ -62,7 +62,12 @@ const SOFT_LIMIT = 60_000
 const HARD_LIMIT = 65_536
 const SHORT_EXPLANATION = 300
 
-type SummaryContext = { threadUrl: (f: Finding) => string | undefined; notices: string[] }
+type SummaryContext = {
+  threadUrl: (f: Finding) => string | undefined
+  notices: string[]
+  /** The agent failed in this run, so the findings were not re-evaluated. */
+  agentFailed?: boolean
+}
 
 /**
  * Renders the summary comment, shortening finding details in the rendered list and the saved state
@@ -115,7 +120,11 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
     '<!-- pr-gate:summary -->',
     '## PR Gate',
     '',
-    verdict(s, rules) === 'fail' ? '**Verdict: blocked**' : '**Verdict: passed**',
+    ctx.agentFailed
+      ? '**Verdict: not evaluated (agent error)**'
+      : verdict(s, rules) === 'fail'
+        ? '**Verdict: blocked**'
+        : '**Verdict: passed**',
     '',
   ]
   const section = (title: string, list: Finding[], kind: 'blocking' | 'advisory' | 'fixed'): void => {

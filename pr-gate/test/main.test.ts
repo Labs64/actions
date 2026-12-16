@@ -49,6 +49,12 @@ describe('main: event routing', () => {
     expect(await main(env, 'pull_request', prPayload, deps)).toBe(1)
   })
 
+  it('logs the blocked verdict as an error', async () => {
+    const { deps, mocks } = makeDeps({ runGate: vi.fn(async () => ({ verdict: 'fail' as const, summary: 'S' })) })
+    await main(env, 'pull_request', prPayload, deps)
+    expect(mocks.log.error).toHaveBeenCalledWith('PR Gate verdict: blocked')
+  })
+
   it('exits 0 when the gate is skipped', async () => {
     const { deps } = makeDeps({ runGate: vi.fn(async () => ({ verdict: 'skipped' as const, summary: 'S' })) })
     expect(await main(env, 'pull_request', prPayload, deps)).toBe(0)

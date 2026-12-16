@@ -61,6 +61,8 @@ interface Opts {
   summaries?: (string | null)[]
   role?: RepoRole
   rerun?: 'rerun' | 'in-progress' | 'none'
+  replyInThreadFails?: boolean
+  rulesFile?: string
 }
 
 function setup(o: Opts = {}) {
@@ -86,7 +88,10 @@ function setup(o: Opts = {}) {
       written.push(args[1] as string)
       return { id: 1, url: 'u' }
     },
-    replyInThread: rec('replyInThread', undefined),
+    replyInThread: async (...args: unknown[]) => {
+      calls.push({ name: 'replyInThread', args })
+      if (o.replyInThreadFails) throw new Error('HTTP 500')
+    },
     replyToComment: rec('replyToComment', undefined),
     permission: rec('permission', o.role ?? ('write' as RepoRole)),
     rerunLatestGateRun: rec('rerunLatestGateRun', o.rerun ?? 'rerun'),
@@ -107,7 +112,7 @@ function setup(o: Opts = {}) {
       },
       runId: 55,
       now: () => NOW,
-      readFile: async () => null,
+      readFile: async () => o.rulesFile ?? null,
       log: { info: () => {}, warning: warn },
     })
   const names = () => calls.map((c) => c.name)
@@ -279,12 +284,34 @@ describe('handleCommand', () => {
     expect(t.to('rerunLatestGateRun')).toEqual([[55, HEAD]])
   })
 
-  it('says the running gate will pick the change up', async () => {
+  it('asks to comment rerun again when a gate run is in progress', async () => {
     const t = setup({ rerun: 'in-progress' })
     await t.run('/pr-gate rerun')
     expect(t.to('replyToComment')[0]![3]).toBe(
-      'Re-run requested. A gate run is in progress; it will pick this up when it saves its results.',
+      'A gate run is in progress; comment /pr-gate rerun again after it finishes.',
     )
+  })
+
+  it('says the running gate will pick up an override', async () => {
+    const t = setup({ rerun: 'in-progress' })
+    await t.run('/pr-gate override F1: ok')
+    expect(t.to('replyToComment')[0]![3]).toBe(
+      'Override recorded for F1. A gate run is in progress; it will pick this up when it saves its results.',
+    )
+  })
+
+  it('still re-runs and confirms when the thread reply fails', async () => {
+    const t = setup({ replyInThreadFails: true })
+    await t.run('/pr-gate override F2: ok')
+    expect(t.warn).toHaveBeenCalledWith(expect.stringContaining('HTTP 500'))
+    expect(t.to('rerunLatestGateRun')).toEqual([[55, HEAD]])
+    expect(t.to('replyToComment')[0]![3]).toBe('Override recorded for F2. The gate is re-running.')
+  })
+
+  it('does not mistake Object.prototype members for rule overrides', async () => {
+    const t = setup({ rulesFile: '## constructor (blocking)\nA rule.\n' })
+    await t.run('/pr-gate revoke constructor')
+    expect(t.to('replyToComment')[0]![3]).toBe('Nothing to revoke for constructor.')
   })
 
   it('says it applies on the next run when there is no gate run', async () => {
