@@ -366,8 +366,8 @@ jobs:
 ## Security
 
 - The agent reads untrusted PR content, so it gets read-only tools only, no
-  `GITHUB_TOKEN`, and in its environment only the OpenRouter key, when one is
-  configured. The action's own
+  `GITHUB_TOKEN`, and in its environment only the OpenRouter key, and that
+  only for `openrouter/` models. The action's own
   code holds the GitHub token and does all writing.
 - Thread replies are fed to the agent on follow-up runs, so an author could
   try to talk the agent into marking a finding fixed. Mitigations: the prompt
