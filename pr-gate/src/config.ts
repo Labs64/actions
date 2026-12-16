@@ -1,0 +1,90 @@
+import type { Config, RuleSetting } from './types.js'
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ConfigError'
+  }
+}
+
+export const DEFAULT_SIZE_EXCLUDE = [
+  '**/package-lock.json',
+  '**/yarn.lock',
+  '**/pnpm-lock.yaml',
+  '**/composer.lock',
+  '**/Gemfile.lock',
+  '**/Cargo.lock',
+  '**/poetry.lock',
+  '**/go.sum',
+  '**/generated/**',
+  'vendor/**',
+  'dist/**',
+]
+
+type Env = Record<string, string | undefined>
+
+function input(env: Env, name: string): string | undefined {
+  const value = env[`PRGATE_${name.toUpperCase().replaceAll('-', '_')}`]
+  return value === undefined || value === '' ? undefined : value
+}
+
+function lines(value: string): string[] {
+  return value.split('\n').map((l) => l.trim()).filter((l) => l !== '')
+}
+
+function oneOf<T extends string>(env: Env, name: string, allowed: readonly T[], fallback: T): T {
+  const value = input(env, name)
+  if (value === undefined) return fallback
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new ConfigError(`Invalid ${name}: "${value}" (expected one of ${allowed.join(', ')})`)
+  }
+  return value as T
+}
+
+function positiveInt(env: Env, name: string, fallback: number): number {
+  const value = input(env, name)
+  if (value === undefined) return fallback
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 1) {
+    throw new ConfigError(`Invalid ${name}: "${value}" (expected a positive integer)`)
+  }
+  return n
+}
+
+function parseRules(value: string | undefined): Map<string, RuleSetting> {
+  const settings = new Map<string, RuleSetting>()
+  for (const line of lines(value ?? '')) {
+    const [id, setting = '', ...rest] = line.split(':').map((p) => p.trim())
+    if (!id || rest.length > 0 || !['blocking', 'advisory', 'off'].includes(setting)) {
+      throw new ConfigError(`Invalid rules line for "${id}": "${line}" (expected <rule>: blocking|advisory|off)`)
+    }
+    settings.set(id, setting as RuleSetting)
+  }
+  return settings
+}
+
+export function readConfig(env: Env): Config {
+  const openrouterApiKey = input(env, 'openrouter-api-key')
+  if (!openrouterApiKey) {
+    throw new ConfigError(
+      'Missing openrouter-api-key: set the org secret PR_GATE_OPENROUTER_API_KEY and pass it to the action',
+    )
+  }
+  const githubToken = input(env, 'github-token')
+  if (!githubToken) throw new ConfigError('Missing github-token')
+
+  const sizeExclude = input(env, 'size-exclude')
+  return {
+    openrouterApiKey,
+    model: input(env, 'model') ?? 'anthropic/claude-sonnet-5.5',
+    githubToken,
+    ruleSettings: parseRules(input(env, 'rules')),
+    rulesFile: input(env, 'rules-file') ?? '.github/pr-gate-rules.md',
+    sizeLimit: positiveInt(env, 'size-limit', 400),
+    sizeExclude: sizeExclude === undefined ? [...DEFAULT_SIZE_EXCLUDE] : lines(sizeExclude),
+    timeoutMinutes: positiveInt(env, 'timeout-minutes', 10),
+    onError: oneOf(env, 'on-error', ['pass', 'fail'], 'pass'),
+    overridePermission: oneOf(env, 'override-permission', ['write', 'maintain', 'admin'], 'write'),
+    workspace: env.GITHUB_WORKSPACE || '/github/workspace',
+  }
+}
