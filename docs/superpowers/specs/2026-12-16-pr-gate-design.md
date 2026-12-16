@@ -24,7 +24,8 @@ read the code around the change.
 - Rules: built-in set, all on by default, each switchable and re-gradable from the
   workflow; extra rules from a file in the target repository.
 - Run on GitHub-hosted Linux runners and on Labs64's self-hosted Linux runner.
-- Talk to models only through OpenRouter, with the model selectable.
+- Use OpenCode's free models by default, with the model selectable; OpenRouter
+  is the optional provider for other models (user decision).
 
 ## Non-goals
 
@@ -44,7 +45,8 @@ read the code around the change.
 
 - Docker container action (Linux only). Accepted: all target runners are Linux;
   the self-hosted runner already runs service containers.
-- Model access through OpenRouter only.
+- Model access through OpenCode's free models (`opencode/<model>`, no key) or
+  OpenRouter (`openrouter/<model>`, needs a key) only.
 - Must work with `pull_request` events from branches in the same repository.
 
 ## Approaches considered (harness)
@@ -90,8 +92,8 @@ future rules that point at specific lines.
 
 | Input | Default | Meaning |
 |-------|---------|---------|
-| `openrouter-api-key` | required | OpenRouter key, from a repository or org secret. |
-| `model` | `anthropic/claude-sonnet-5.5` (my call) | OpenRouter model ID. |
+| `openrouter-api-key` | empty | OpenRouter key, from a repository or org secret. Required only for `openrouter/` models. |
+| `model` | `opencode/subq-savant-1.4-free` (user decision: free models by default) | OpenCode model ID, `<provider>/<model>`: `opencode/<model>` (free, no key) or `openrouter/<model>` (needs `openrouter-api-key`). Any other provider is a configuration error. |
 | `github-token` | `${{ github.token }}` | For reading the PR and posting comments. |
 | `rules` | empty | Per-rule overrides, one per line: `<id>: off \| blocking \| advisory`. Unlisted rules keep their defaults. |
 | `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repo. Missing file is not an error. |
@@ -106,7 +108,6 @@ Example:
 ```yaml
 - uses: Labs64/actions/pr-gate@v1
   with:
-    openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
     rules: |
       no-mixed-cleanup: advisory
     size-limit: 600
@@ -142,7 +143,7 @@ shadowing).
 4. **Investigate**: OpenCode runs non-interactively in the checked-out workspace
    with a prompt containing the rules, PR metadata, size numbers and the diff. It
    may read and search files in the workspace; it may not edit files, run shell
-   commands that change state, or use the network beyond OpenRouter. It must
+   commands that change state, or use the network beyond the model provider. It must
    return JSON matching the findings schema.
 
    On a follow-up run (a previous gate run exists for this PR), the prompt also
@@ -282,7 +283,7 @@ the `on-error` input decides:
 
 - `pass` (default): the check succeeds; the summary comment says the gate could
   not evaluate the PR and why. Rationale: the gate offloads reviewers; a reviewer
-  still sees the PR, so an OpenRouter outage must not stall merges.
+  still sees the PR, so a model provider outage must not stall merges.
 - `fail`: the check fails with a "gate error, re-run" message.
 
 ### Overrides by comment command
@@ -363,7 +364,8 @@ jobs:
 ## Security
 
 - The agent reads untrusted PR content, so it gets read-only tools only, no
-  `GITHUB_TOKEN`, and only the OpenRouter key in its environment. The action's own
+  `GITHUB_TOKEN`, and in its environment only the OpenRouter key, when one is
+  configured. The action's own
   code holds the GitHub token and does all writing.
 - Thread replies are fed to the agent on follow-up runs, so an author could
   try to talk the agent into marking a finding fixed. Mitigations: the prompt
@@ -401,8 +403,9 @@ Repositories do not use the action directly by default; they call a reusable
 workflow, `Labs64/actions/.github/workflows/pr-gate.yml` (`on: workflow_call`),
 which holds the job: event filter, concurrency, checkout and the action step.
 
-- The OpenRouter key is an org-level secret named `PR_GATE_OPENROUTER_API_KEY`
-  (action-prefixed), made available to all org repositories. Callers pass it
+- The default model is a free OpenCode model and needs no key. For
+  `openrouter/` models, the OpenRouter key is an org-level secret named
+  `PR_GATE_OPENROUTER_API_KEY` (action-prefixed), made available to all org repositories. Callers pass it
   with `secrets: inherit`; the reusable workflow references it by name, so no
   repository names the key. GitHub requires secrets to be passed explicitly to
   an action, so this is the closest to zero configuration.

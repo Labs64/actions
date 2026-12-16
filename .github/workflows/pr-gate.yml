@@ -12,7 +12,7 @@ on:
         type: string
         default: ubuntu-latest
       model:
-        description: OpenRouter model ID.
+        description: OpenCode model ID, `opencode/<model>` (free, no key) or `openrouter/<model>` (needs the secret).
         type: string
         default: ''
       rules:

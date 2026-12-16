@@ -2,13 +2,13 @@
 
 A GitHub Action that checks pull requests against built-in and repository rules using an AI agent. Findings become review threads on the PR and a summary comment. Blocking findings fail the check.
 
-The PR's diff and files are read by a model through OpenRouter, so the code leaves GitHub. Do not use it on repositories where that is not acceptable.
+The PR's diff and files are read by a hosted model (a free OpenCode model by default, or one through OpenRouter), so the code leaves GitHub. Do not use it on repositories where that is not acceptable. See [Models](#models).
 
 ## Standard setup
 
 Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gate.yml`. It holds the job, event filter, concurrency, checkout and the action step.
 
-1. Set the OpenRouter key once as an org secret, available to all repositories:
+1. Only for OpenRouter models (see [Models](#models)): set the OpenRouter key once as an org secret, available to all repositories:
 
    ```sh
    gh secret set --org Labs64 PR_GATE_OPENROUTER_API_KEY --visibility all
@@ -36,7 +36,7 @@ Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gat
 
 Triggers and permissions stay in the caller, because a called workflow cannot grant itself more permissions than the caller gives it. Keep the `pull_request` trigger and the two comment triggers in this one workflow file: commands re-run the gate's workflow run, and the gate reads the state that commands write.
 
-To make the gate block merges, mark its check as required in branch protection (or a ruleset). The check is named after the job, `pr-gate` (shown as `pr-gate / pr-gate` when called through the reusable workflow). With `on-error: pass` (the default), a run in which the gate itself fails, for example when OpenRouter is down, shows as green. When the agent failed, the summary comment says the verdict was not evaluated.
+To make the gate block merges, mark its check as required in branch protection (or a ruleset). The check is named after the job, `pr-gate` (shown as `pr-gate / pr-gate` when called through the reusable workflow). With `on-error: pass` (the default), a run in which the gate itself fails, for example when the model provider is down, shows as green. When the agent failed, the summary comment says the verdict was not evaluated.
 
 At most 10 findings are unresolved at a time. If the agent reports more, the extra ones are not stored and the pull request is blocked as a no-go: split it or rework it. Overrides do not lift this; the next run with 10 or fewer unresolved findings does.
 
@@ -111,8 +111,8 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 
 | Input | Default | Meaning |
 |-------|---------|---------|
-| `openrouter-api-key` | required | OpenRouter API key, from a repository or org secret. |
-| `model` | `anthropic/claude-sonnet-5.5` | OpenRouter model ID. |
+| `openrouter-api-key` | empty | OpenRouter API key, from a repository or org secret. Required only for `openrouter/` models. |
+| `model` | `opencode/subq-savant-1.4-free` | OpenCode model ID, `<provider>/<model>`: `opencode/<model>` (free, no key) or `openrouter/<model>` (needs `openrouter-api-key`). |
 | `github-token` | `${{ github.token }}` | Token for reading the pull request and posting comments. |
 | `rules` | empty | Per-rule overrides, one per line: `<id>: off \| blocking \| advisory`. Unlisted rules keep their defaults. |
 | `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repository. A missing file is not an error. |
@@ -121,6 +121,24 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 | `timeout-minutes` | `10` | Hard cap on the agent run, in minutes. |
 | `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the pull request. |
 | `override-permission` | `write` | Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
+
+## Models
+
+The default model, `opencode/subq-savant-1.4-free`, is one of the free models OpenCode offers out of the box. It needs no key.
+
+OpenCode offers free models for a limited time and can withdraw them. A withdrawn model fails every run with "Model unavailable", and under `on-error: pass` (the default) that run shows as green, so the gate silently stops checking. To avoid this, pin a model of your choice in `model:` and keep it up to date.
+
+Data handling: the default model's provider does not train on requests, but retains them for misuse review.
+
+To use a model through OpenRouter, set `model: openrouter/<id>` and provide the `PR_GATE_OPENROUTER_API_KEY` secret (see [Standard setup](#standard-setup)):
+
+```yaml
+    secrets: inherit
+    with:
+      model: openrouter/anthropic/claude-sonnet-5.5
+```
+
+Other providers are rejected with a `ConfigError`.
 
 ## Built-in rules
 
@@ -173,11 +191,11 @@ Comment on the PR (or reply in a finding thread) with:
 | `contents: write` | Resolves finding threads. With `contents: read` the gate works but leaves threads open and says so in a notice. |
 | `actions: write` | Re-runs the gate after an override or revoke. |
 
-The agent reads the PR with read-only tools. It has no GitHub token and only the OpenRouter key in its environment; the action's own code does all writing. On comment events nothing from the PR is checked out and the model is not called.
+The agent reads the PR with read-only tools. It has no GitHub token and, of the secrets, only the OpenRouter key in its environment, when one is configured; the action's own code does all writing. On comment events nothing from the PR is checked out and the model is not called.
 
 ## Missing secret
 
-If `PR_GATE_OPENROUTER_API_KEY` is not available to the repository, the run fails with a `ConfigError` that names it:
+If an `openrouter/` model is configured and `PR_GATE_OPENROUTER_API_KEY` is not available to the repository, the run fails with a `ConfigError` that names it:
 
 > Missing openrouter-api-key: set the org secret PR_GATE_OPENROUTER_API_KEY and pass it to the action
 

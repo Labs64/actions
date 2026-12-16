@@ -5,7 +5,7 @@ const base = { PRGATE_OPENROUTER_API_KEY: 'k', PRGATE_GITHUB_TOKEN: 't', GITHUB_
 
 test('defaults', () => {
   const c = readConfig(base)
-  expect(c.model).toBe('anthropic/claude-sonnet-5.5')
+  expect(c.model).toBe('opencode/subq-savant-1.4-free')
   expect(c.rulesFile).toBe('.github/pr-gate-rules.md')
   expect(c.sizeLimit).toBe(400)
   expect(c.timeoutMinutes).toBe(10)
@@ -19,8 +19,30 @@ test('workspace defaults', () => {
   const { GITHUB_WORKSPACE: _, ...env } = base
   expect(readConfig(env).workspace).toBe('/github/workspace')
 })
-test('missing api key names input and org secret', () =>
-  expect(() => readConfig({ PRGATE_GITHUB_TOKEN: 't' })).toThrow(/openrouter-api-key.*PR_GATE_OPENROUTER_API_KEY/))
+test('an openrouter model without a key names input and org secret', () =>
+  expect(() => readConfig({ PRGATE_GITHUB_TOKEN: 't', PRGATE_MODEL: 'openrouter/anthropic/claude-sonnet-5.5' })).toThrow(
+    /openrouter-api-key.*PR_GATE_OPENROUTER_API_KEY/,
+  ))
+test('an openrouter model with a key', () => {
+  const c = readConfig({ ...base, PRGATE_MODEL: 'openrouter/anthropic/claude-sonnet-5.5' })
+  expect(c.model).toBe('openrouter/anthropic/claude-sonnet-5.5')
+  expect(c.openrouterApiKey).toBe('k')
+})
+test('an opencode model needs no key', () => {
+  const c = readConfig({ PRGATE_GITHUB_TOKEN: 't', PRGATE_MODEL: 'opencode/big-pickle' })
+  expect(c.model).toBe('opencode/big-pickle')
+  expect(c.openrouterApiKey).toBeUndefined()
+})
+test('the default model needs no key', () => expect(readConfig({ PRGATE_GITHUB_TOKEN: 't' }).openrouterApiKey).toBeUndefined())
+test('other providers and bare model ids are rejected', () => {
+  expect(() => readConfig({ ...base, PRGATE_MODEL: 'anthropic/claude-sonnet-5.5' })).toThrow(
+    'Invalid model: "anthropic/claude-sonnet-5.5" (expected opencode/<model> or openrouter/<model>)',
+  )
+  expect(() => readConfig({ ...base, PRGATE_MODEL: 'big-pickle' })).toThrow(
+    'Invalid model: "big-pickle" (expected opencode/<model> or openrouter/<model>)',
+  )
+  expect(() => readConfig({ ...base, PRGATE_MODEL: 'opencode/' })).toThrow(/Invalid model/)
+})
 test('missing github token names input', () =>
   expect(() => readConfig({ PRGATE_OPENROUTER_API_KEY: 'k' })).toThrow(/github-token/))
 test('rules lines', () => {

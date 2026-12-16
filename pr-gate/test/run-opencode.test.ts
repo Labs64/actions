@@ -59,7 +59,7 @@ describe('runAgent', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  const opts = () => ({ model: 'anthropic/claude-sonnet-5.5', apiKey: 'sk-or-test', cwd: dir, timeoutMs: 10_000 })
+  const opts = () => ({ model: 'openrouter/anthropic/claude-sonnet-5.5', apiKey: 'sk-or-test', cwd: dir, timeoutMs: 10_000 })
 
   it('passes the documented arguments and env, and returns the final text', async () => {
     await fakeOpencode(`
@@ -77,6 +77,35 @@ console.log(JSON.stringify({ type: 'text', part: { text: 'final answer' } }))
     expect(call.env.OPENROUTER_API_KEY).toBe('sk-or-test')
     expect(call.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1')
     expect(call.env.GITHUB_TOKEN).toBeUndefined()
+  })
+
+  it('passes an opencode model unchanged and no OpenRouter key when none is configured', async () => {
+    await fakeOpencode(`
+const fs = require('node:fs')
+fs.writeFileSync('call.json', JSON.stringify({ args: process.argv.slice(2), env: process.env }))
+console.log(JSON.stringify({ type: 'text', part: { text: 'ok' } }))
+`)
+    const saved = process.env.OPENROUTER_API_KEY
+    process.env.OPENROUTER_API_KEY = 'sk-or-from-runner'
+    try {
+      expect(await runAgent('p', { ...opts(), model: 'opencode/subq-savant-1.4-free', apiKey: undefined })).toBe('ok')
+    } finally {
+      if (saved === undefined) delete process.env.OPENROUTER_API_KEY
+      else process.env.OPENROUTER_API_KEY = saved
+    }
+    const call = JSON.parse(await readFile(join(dir, 'call.json'), 'utf8'))
+    expect(call.args).toEqual(['run', '--format', 'json', '--model', 'opencode/subq-savant-1.4-free'])
+    expect('OPENROUTER_API_KEY' in call.env).toBe(false)
+  })
+
+  it('reports errors unredacted when no key is configured', async () => {
+    await fakeOpencode(`
+process.stderr.write('model unavailable')
+process.exit(1)
+`)
+    const err = await runAgent('p', { ...opts(), model: 'opencode/big-pickle', apiKey: undefined }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AgentRunError)
+    expect((err as Error).message).toBe('OpenCode failed: exit code 1: model unavailable')
   })
 
   it('kills the process after timeoutMs', async () => {

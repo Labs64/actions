@@ -66,9 +66,21 @@ function parseRules(value: string | undefined): Map<string, RuleSetting> {
   return settings
 }
 
+export const DEFAULT_MODEL = 'opencode/subq-savant-1.4-free'
+
+/** `opencode/` models are free and need no key; `openrouter/` models need the OpenRouter key. */
+function model(env: Env): string {
+  const value = input(env, 'model') ?? DEFAULT_MODEL
+  if (!/^(opencode|openrouter)\/\S+$/.test(value)) {
+    throw new ConfigError(`Invalid model: "${value}" (expected opencode/<model> or openrouter/<model>)`)
+  }
+  return value
+}
+
 export function readConfig(env: Env): Config {
+  const modelId = model(env)
   const openrouterApiKey = input(env, 'openrouter-api-key')
-  if (!openrouterApiKey) {
+  if (modelId.startsWith('openrouter/') && !openrouterApiKey) {
     throw new ConfigError(
       'Missing openrouter-api-key: set the org secret PR_GATE_OPENROUTER_API_KEY and pass it to the action',
     )
@@ -79,7 +91,7 @@ export function readConfig(env: Env): Config {
   const sizeExclude = input(env, 'size-exclude')
   return {
     openrouterApiKey,
-    model: input(env, 'model') ?? 'anthropic/claude-sonnet-5.5',
+    model: modelId,
     githubToken,
     ruleSettings: parseRules(input(env, 'rules')),
     rulesFile: input(env, 'rules-file') ?? '.github/pr-gate-rules.md',

@@ -6,12 +6,15 @@ branding:
   color: blue
 inputs:
   openrouter-api-key:
-    description: OpenRouter API key, from a repository or org secret.
-    required: true
-  model:
-    description: OpenRouter model ID.
+    description: OpenRouter API key, from a repository or org secret. Required only for `openrouter/` models.
     required: false
-    default: anthropic/claude-sonnet-5.5
+    default: ''
+  model:
+    description: >-
+      OpenCode model ID, `<provider>/<model>`. `opencode/<model>` uses a free OpenCode model and needs no key;
+      `openrouter/<model>` uses OpenRouter and needs `openrouter-api-key`.
+    required: false
+    default: opencode/subq-savant-1.4-free
   github-token:
     description: Token for reading the pull request and posting comments.
     required: false

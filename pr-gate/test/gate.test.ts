@@ -14,7 +14,7 @@ const CONTENTS_WRITE =
 
 const baseConfig: Config = {
   openrouterApiKey: 'sk-or-test',
-  model: 'anthropic/claude-sonnet-5.5',
+  model: 'openrouter/anthropic/claude-sonnet-5.5',
   githubToken: 'ghs_test',
   ruleSettings: new Map(),
   rulesFile: '.github/pr-gate-rules.md',
@@ -154,7 +154,7 @@ function fakeGh(o: FakeOptions = {}) {
 
 function setup(o: FakeOptions & { config?: Partial<Config>; agent?: string | Error; rulesFile?: string | null } = {}) {
   const fake = fakeGh(o)
-  const runAgent = vi.fn(async (_prompt: string, _opts: { model: string; apiKey: string; cwd: string; timeoutMs: number }) => {
+  const runAgent = vi.fn(async (_prompt: string, _opts: { model: string; apiKey: string | undefined; cwd: string; timeoutMs: number }) => {
     if (o.agent instanceof Error) throw o.agent
     return o.agent ?? agentText({})
   })
@@ -204,7 +204,7 @@ describe('runGate first run', () => {
 
     expect(t.readFile).toHaveBeenCalledWith('/ws/.github/pr-gate-rules.md')
     expect(t.runAgent.mock.calls[0]![1]).toEqual({
-      model: 'anthropic/claude-sonnet-5.5',
+      model: 'openrouter/anthropic/claude-sonnet-5.5',
       apiKey: 'sk-or-test',
       cwd: '/ws',
       timeoutMs: 600_000,
@@ -486,6 +486,16 @@ describe('runGate thread resolving', () => {
 })
 
 describe('runGate agent failure', () => {
+  it('keeps the agent error intact when no OpenRouter key is configured', async () => {
+    const t = setup({
+      config: { openrouterApiKey: undefined, model: 'opencode/big-pickle' },
+      agent: new AgentRunError('Model unavailable'),
+    })
+    await t.run()
+    expect(t.runAgent.mock.calls[0]![1]).toMatchObject({ model: 'opencode/big-pickle', apiKey: undefined })
+    expect(t.savedState().lastError).toBe('Model unavailable')
+  })
+
   const previous = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1', { thread: thread(10) })] })
 
   it('keeps findings and lastReviewedSha, records lastError and passes with on-error pass', async () => {

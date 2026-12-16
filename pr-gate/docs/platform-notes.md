@@ -6,8 +6,12 @@ Results of the platform checks the pr-gate design depends on.
 
 - Version pinned: `@opencode/cli@2.5.1` (`opencode v2.5.1`), installed with
   `npm install -g` on `node:24-bookworm-slim`.
-- Invocation: `opencode run --format json --model openrouter/<model>` with the
-  prompt piped on stdin and `OPENROUTER_API_KEY` in the environment. With no
+- Invocation: `opencode run --format json --model <provider>/<model>` with the
+  prompt piped on stdin; `OPENROUTER_API_KEY` is in the environment only for
+  `openrouter/` models. Free `opencode/` models (`opencode models` lists
+  `opencode/big-pickle`, `opencode/muse-ember-1.1-free`,
+  `opencode/subq-savant-1.4-free`, ...) answer with no key and read the
+  workspace (verified in the pinned image). With no
   message argument and a non-TTY stdin, `opencode run` reads the message from
   stdin until EOF (OpenCode docs/source: `packages/cli/src/run/run.ts`,
   `readStdin()` / `mergeInput()`). The prompt is not passed as an argument:

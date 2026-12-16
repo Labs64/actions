@@ -3,7 +3,8 @@ export type RuleSetting = Severity | 'off'
 export type RepoRole = 'none' | 'read' | 'triage' | 'write' | 'maintain' | 'admin'
 
 export interface Config {
-  openrouterApiKey: string
+  /** Only set when configured; required for `openrouter/` models. */
+  openrouterApiKey: string | undefined
   model: string
   githubToken: string
   ruleSettings: Map<string, RuleSetting>

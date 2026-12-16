@@ -30,24 +30,28 @@ function duration(ms: number): string {
  * Masking with a same-length placeholder keeps the length, so the tail cut always drops that
  * fragment; the placeholder then collapses to `***`.
  */
-function stderrTail(collected: string, apiKey: string): string {
+function stderrTail(collected: string, apiKey: string | undefined): string {
   const masked = apiKey ? collected.replaceAll(apiKey, '\u0000'.repeat(apiKey.length)) : collected
   return masked.slice(-STDERR_TAIL).replace(/\u0000+/g, '***').trim()
 }
 
 export function runAgent(
   prompt: string,
-  opts: { model: string; apiKey: string; cwd: string; timeoutMs: number },
+  opts: { model: string; apiKey: string | undefined; cwd: string; timeoutMs: number },
 ): Promise<string> {
+  const keyLength = opts.apiKey?.length ?? 0
   // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
   const redact = (text: string): string => redactSecrets(text, [opts.apiKey])
   return new Promise((resolve, reject) => {
     let child: ChildProcessByStdio<Writable, Readable, Readable>
     try {
       // The prompt goes on stdin: as an argument it can exceed Linux's 128 KiB per-argument limit.
-      child = spawn('opencode', ['run', '--format', 'json', '--model', `openrouter/${opts.model}`], {
+      // The model id is `<provider>/<model>`, as OpenCode expects; the key is only set for OpenRouter.
+      const env = agentEnv(process.env)
+      if (opts.apiKey) env.OPENROUTER_API_KEY = opts.apiKey
+      child = spawn('opencode', ['run', '--format', 'json', '--model', opts.model], {
         cwd: opts.cwd,
-        env: { ...agentEnv(process.env), OPENROUTER_API_KEY: opts.apiKey },
+        env,
         stdio: ['pipe', 'pipe', 'pipe'],
       })
     } catch (e) {
@@ -61,7 +65,7 @@ export function runAgent(
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       // Keep enough to redact a key that straddles the tail boundary; see stderrTail.
-      stderr = (stderr + chunk).slice(-(STDERR_TAIL + opts.apiKey.length))
+      stderr = (stderr + chunk).slice(-(STDERR_TAIL + keyLength))
     })
 
     const finish = (fn: () => void): void => {

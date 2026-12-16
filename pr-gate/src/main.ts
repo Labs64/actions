@@ -129,7 +129,7 @@ export async function main(
     }
     throw e
   }
-  deps.setSecret(config.openrouterApiKey)
+  if (config.openrouterApiKey) deps.setSecret(config.openrouterApiKey)
   deps.setSecret(config.githubToken)
 
   const event = payload as EventPayload

@@ -73,6 +73,13 @@ describe('main: event routing', () => {
     expect(mocks.setSecret).toHaveBeenCalledWith('ghs_secret')
   })
 
+  it('masks only the token when no OpenRouter key is configured', async () => {
+    const { deps, mocks } = makeDeps()
+    const { PRGATE_OPENROUTER_API_KEY: _, ...noKey } = env
+    expect(await main(noKey, 'pull_request', prPayload, deps)).toBe(0)
+    expect(mocks.setSecret.mock.calls).toEqual([['ghs_secret']])
+  })
+
   it('passes owner, repo and server url to createPort via env', async () => {
     const { deps, mocks } = makeDeps()
     await main(env, 'pull_request', prPayload, deps)
@@ -158,7 +165,7 @@ describe('main: errors', () => {
   it('exits 1 with the message on ConfigError, in every mode', async () => {
     for (const event of ['pull_request', 'issue_comment', 'push']) {
       const { deps, mocks } = makeDeps()
-      expect(await main({}, event, prPayload, deps)).toBe(1)
+      expect(await main({ PRGATE_MODEL: 'openrouter/x/y' }, event, prPayload, deps)).toBe(1)
       expect(mocks.log.error).toHaveBeenCalledWith(expect.stringContaining('openrouter-api-key'))
     }
   })
