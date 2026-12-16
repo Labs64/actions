@@ -37,6 +37,5 @@ jobs:
         run: |
           sed -i 's|^\(\s*image:\s*\).*|\1Dockerfile|' pr-gate/action.yml
           grep -qE '^\s*image:\s*Dockerfile$' pr-gate/action.yml
+      # The default free model needs no key.
       - uses: ./pr-gate
-        with:
-          openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}

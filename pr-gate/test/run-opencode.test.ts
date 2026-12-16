@@ -98,6 +98,19 @@ console.log(JSON.stringify({ type: 'text', part: { text: 'ok' } }))
     expect('OPENROUTER_API_KEY' in call.env).toBe(false)
   })
 
+  it('gives an opencode model no OpenRouter key even when one is configured, and still redacts it', async () => {
+    await fakeOpencode(`
+const fs = require('node:fs')
+fs.writeFileSync('call.json', JSON.stringify({ env: process.env }))
+process.stderr.write('echo sk-or-test')
+process.exit(1)
+`)
+    const err = await runAgent('p', { ...opts(), model: 'opencode/big-pickle' }).catch((e: unknown) => e)
+    const call = JSON.parse(await readFile(join(dir, 'call.json'), 'utf8'))
+    expect('OPENROUTER_API_KEY' in call.env).toBe(false)
+    expect((err as Error).message).toBe('OpenCode failed: exit code 1: echo ***')
+  })
+
   it('reports errors unredacted when no key is configured', async () => {
     await fakeOpencode(`
 process.stderr.write('model unavailable')

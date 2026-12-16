@@ -46,9 +46,9 @@ export function runAgent(
     let child: ChildProcessByStdio<Writable, Readable, Readable>
     try {
       // The prompt goes on stdin: as an argument it can exceed Linux's 128 KiB per-argument limit.
-      // The model id is `<provider>/<model>`, as OpenCode expects; the key is only set for OpenRouter.
+      // The model id is `<provider>/<model>`, as OpenCode expects; only OpenRouter models get the key.
       const env = agentEnv(process.env)
-      if (opts.apiKey) env.OPENROUTER_API_KEY = opts.apiKey
+      if (opts.apiKey && opts.model.startsWith('openrouter/')) env.OPENROUTER_API_KEY = opts.apiKey
       child = spawn('opencode', ['run', '--format', 'json', '--model', opts.model], {
         cwd: opts.cwd,
         env,
