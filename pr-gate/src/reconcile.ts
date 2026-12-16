@@ -1,0 +1,129 @@
+import type { AgentOutput, NewFinding, PreviousVerdict } from './agent/output.js'
+import type { Rule } from './rules/builtin.js'
+import type { Finding, HistoryEntry, State } from './state.js'
+
+export type ThreadAction =
+  | { kind: 'open'; id: string }
+  | { kind: 'reply'; id: string; text: string }
+  | { kind: 'resolve'; id: string }
+  | { kind: 'unresolve'; id: string }
+  | { kind: 'move'; id: string; text: string }
+
+export interface ReconcileContext {
+  headSha: string
+  rules: Rule[]
+  sizeOverLimit: boolean
+  size: { lines: number; limit: number }
+  now: string
+}
+
+function pathOf(f: Pick<Finding, 'location' | 'anchor'>): string | undefined {
+  return f.location?.path ?? f.anchor
+}
+
+export function reconcile(
+  s: State,
+  out: AgentOutput | null,
+  ctx: ReconcileContext,
+): { state: State; actions: ThreadAction[] } {
+  const sha7 = ctx.headSha.slice(0, 7)
+  const actions: ThreadAction[] = []
+  const entry = (kind: HistoryEntry['kind'], text: string): HistoryEntry => ({
+    at: ctx.now,
+    sha: ctx.headSha,
+    kind,
+    text,
+  })
+
+  const findings: Finding[] = s.findings.map((f) => ({ ...f, history: [...f.history] }))
+  const byId = new Map(findings.map((f) => [f.id, f]))
+
+  const applyVerdict = (f: Finding, v: PreviousVerdict): void => {
+    if (v.status === 'reopened') {
+      if (f.status !== 'fixed') return
+      f.status = 'open'
+      delete f.fixedIn
+      f.history.push(entry('reopened', `Reopened in ${sha7}: ${v.note}`))
+      actions.push({ kind: 'unresolve', id: f.id }, { kind: 'reply', id: f.id, text: `Reopened in ${sha7}: ${v.note}` })
+      return
+    }
+    if (f.status !== 'open' || v.status === 'open') return
+    if (v.status === 'fixed') {
+      const text = `Fixed in ${sha7}: ${v.note}`
+      f.status = 'fixed'
+      f.fixedIn = ctx.headSha
+      f.history.push(entry('fixed', text))
+      actions.push({ kind: 'reply', id: f.id, text }, { kind: 'resolve', id: f.id })
+      return
+    }
+    const oldPath = pathOf(f)
+    if (v.explanation !== undefined) f.explanation = v.explanation
+    if (v.location !== undefined) f.location = { ...v.location }
+    if (v.anchor !== undefined) f.anchor = v.anchor
+    const text = `Updated in ${sha7}: ${v.note}`
+    f.history.push(entry('updated', text))
+    const newPath = pathOf(f)
+    if (newPath !== undefined && newPath !== oldPath) {
+      const moved = `Moved to ${newPath}`
+      f.history.push(entry('moved', moved))
+      actions.push({ kind: 'move', id: f.id, text: moved })
+    } else {
+      actions.push({ kind: 'reply', id: f.id, text })
+    }
+  }
+
+  // The size auto-fix wins over any agent verdict for the same finding.
+  const autoFixed = new Set<string>()
+  if (!ctx.sizeOverLimit) {
+    for (const f of findings) {
+      if (f.rule !== 'pr-size' || f.status !== 'open') continue
+      const text = `Fixed in ${sha7}: now ${ctx.size.lines} changed lines, under the limit of ${ctx.size.limit}.`
+      f.status = 'fixed'
+      f.fixedIn = ctx.headSha
+      f.history.push(entry('fixed', text))
+      actions.push({ kind: 'reply', id: f.id, text }, { kind: 'resolve', id: f.id })
+      autoFixed.add(f.id)
+    }
+  }
+
+  let nextId = s.nextId
+  if (out !== null) {
+    for (const v of out.previous) {
+      const f = byId.get(v.id)
+      if (f === undefined || autoFixed.has(f.id)) continue
+      applyVerdict(f, v)
+    }
+
+    const activeRules = new Set(ctx.rules.map((r) => r.id))
+    const mixedCleanup =
+      out.findings.some((n) => n.rule === 'no-mixed-cleanup') ||
+      s.findings.some((f) => f.rule === 'no-mixed-cleanup' && f.status === 'open')
+    const keep = (n: NewFinding): boolean => {
+      if (!activeRules.has(n.rule)) return false
+      if (n.rule === 'pr-size' && !ctx.sizeOverLimit) return false
+      if (n.rule === 'single-concern' && mixedCleanup) return false
+      return true
+    }
+    for (const n of out.findings.filter(keep)) {
+      const f: Finding = {
+        id: `F${nextId++}`,
+        rule: n.rule,
+        title: n.title,
+        explanation: n.explanation,
+        status: 'open',
+        history: [entry('opened', n.title)],
+      }
+      if (n.mechanical !== undefined) f.mechanical = n.mechanical
+      if (n.location !== undefined) f.location = { ...n.location }
+      if (n.anchor !== undefined) f.anchor = n.anchor
+      if (n.split !== undefined) f.split = n.split.map((p) => ({ concern: p.concern, files: [...p.files] }))
+      findings.push(f)
+      actions.push({ kind: 'open', id: f.id })
+    }
+  }
+
+  const state: State = { ...s, findings, nextId, lastReviewedSha: ctx.headSha }
+  delete state.forceRerun
+  delete state.lastError
+  return { state, actions }
+}
