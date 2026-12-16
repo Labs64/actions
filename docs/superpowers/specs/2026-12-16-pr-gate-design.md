@@ -106,7 +106,7 @@ Example:
 ```yaml
 - uses: Labs64/actions/pr-gate@v1
   with:
-    openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
+    openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
     rules: |
       no-mixed-cleanup: advisory
     size-limit: 600
@@ -315,7 +315,7 @@ real GitHub account named `pr-gate` gets notified.
   `pull_request_review_comment` it runs in command mode, on `pull_request` in
   gate mode.
 
-Consuming workflow sketch:
+Direct use of the action (the reusable workflow below wraps this):
 
 ```yaml
 on:
@@ -337,7 +337,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Labs64/actions/pr-gate@v1
         with:
-          openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
+          openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
 ```
 
 ## Security
@@ -372,6 +372,50 @@ jobs:
   first-class GitHub API clients), built-in rule definitions.
 - A workflow in this repository builds and publishes the image and moves the
   `v1` tag on release.
+
+### Reusable workflow (standard setup)
+
+Repositories do not use the action directly by default; they call a reusable
+workflow, `Labs64/actions/.github/workflows/pr-gate.yml` (`on: workflow_call`),
+which holds the job: event filter, concurrency, checkout and the action step.
+
+- The OpenRouter key is an org-level secret named `PR_GATE_OPENROUTER_API_KEY`
+  (action-prefixed), made available to all org repositories. Callers pass it
+  with `secrets: inherit`; the reusable workflow references it by name, so no
+  repository names the key. GitHub requires secrets to be passed explicitly to
+  an action, so this is the closest to zero configuration.
+- The workflow also declares the secret under `workflow_call.secrets`
+  (optional), so a repository can pass a different key explicitly.
+- Every action input except the key and token is mirrored as a
+  `workflow_call` input with an empty default (empty = the action's default),
+  plus `runs-on` (default `ubuntu-latest`; a JSON array of labels is accepted
+  for self-hosted runners).
+- Triggers and permissions stay in the caller: a called workflow cannot grant
+  itself more permissions than the caller gives it.
+
+Caller (the whole per-repository setup):
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: write
+  actions: write
+jobs:
+  pr-gate:
+    uses: Labs64/actions/.github/workflows/pr-gate.yml@v1
+    secrets: inherit
+```
+
+Not chosen for now: org rulesets that require a central workflow on every
+repository with no per-repository file; whether `secrets: inherit` and the
+comment triggers work there is unverified.
 
 ## Left to the builder
 
