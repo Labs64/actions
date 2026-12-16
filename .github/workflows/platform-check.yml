@@ -3,7 +3,7 @@ on:
   pull_request:
     types: [opened, synchronize]
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
   actions: write
 jobs:
@@ -27,7 +27,7 @@ jobs:
           gh api graphql -f t=$TID -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{isResolved}}}' --jq '.data.resolveReviewThread.thread.isResolved' | sed 's/^/B_RESOLVE isResolved=/'
           gh api graphql -f t=$TID -f query='mutation($t:ID!){unresolveReviewThread(input:{threadId:$t}){thread{isResolved}}}' --jq '.data.unresolveReviewThread.thread.isResolved' | sed 's/^/B_UNRESOLVE isResolved=/'
       - name: (c) re-run the previous pull_request run
-        if: github.event.action == 'synchronize'
+        if: false
         run: |
           WF=$(gh api repos/$R/actions/runs/${{ github.run_id }} --jq .workflow_id)
           PREV=$(gh api "repos/$R/actions/workflows/$WF/runs?event=pull_request&status=completed" --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }})][0].id")
