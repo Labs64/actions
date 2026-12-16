@@ -1,4 +1,4 @@
-import { type AgentOutput, AgentOutputError, MAX_NEW_FINDINGS, parseAgentOutput } from './agent/output.js'
+import { type AgentOutput, AgentOutputError, parseAgentOutput } from './agent/output.js'
 import { type ThreadReply, buildPrompt } from './agent/prompt.js'
 import { AgentRunError, type runAgent as RunAgent } from './agent/run-opencode.js'
 import { meetsPermission } from './commands/parse.js'
@@ -16,7 +16,6 @@ export const CONTENTS_WRITE_NOTICE =
   'Finding threads are not resolved automatically: grant the workflow `contents: write` to enable it.'
 export const THREADS_NOT_UPDATED_NOTICE =
   'Some finding threads could not be updated; see the workflow log for details.'
-export const TOO_MANY_FINDINGS_NOTICE = `The agent reported more than ${MAX_NEW_FINDINGS} findings; only the first ${MAX_NEW_FINDINGS} were kept.`
 
 export interface Logger {
   info(msg: string): void
@@ -72,10 +71,6 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
       if (modelRules.length === 0) log.info('No active rule needs the model; skipping the agent.')
       else if (files.length === 0) log.info('The pull request changes no files; skipping the agent.')
       else out = await review(deps, pull, files, size, state, modelRules)
-      if (out !== null && out.findings.length > MAX_NEW_FINDINGS) {
-        notices.push(TOO_MANY_FINDINGS_NOTICE)
-        out = { ...out, findings: out.findings.slice(0, MAX_NEW_FINDINGS) }
-      }
     } catch (e) {
       if (!(e instanceof AgentRunError || e instanceof AgentOutputError)) throw e
       const message = redactSecrets(e.message, [config.openrouterApiKey, config.githubToken])

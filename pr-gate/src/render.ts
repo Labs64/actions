@@ -1,5 +1,14 @@
 import type { Rule } from './rules/builtin.js'
-import { type Finding, type Override, type State, effectiveSeverity, encodeState, ruleOverride, verdict } from './state.js'
+import {
+  type Finding,
+  MAX_OPEN_FINDINGS,
+  type Override,
+  type State,
+  effectiveSeverity,
+  encodeState,
+  ruleOverride,
+  verdict,
+} from './state.js'
 import { truncate } from './text.js'
 
 export const FILE_LEVEL_NOTE = 'Applies to the whole PR; anchored here because GitHub requires a file.'
@@ -102,6 +111,15 @@ export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): str
   return bare
 }
 
+function overflowNotice(s: State): string[] {
+  const overflow = s.overflow ?? 0
+  if (overflow === 0) return []
+  return [
+    `More than ${MAX_OPEN_FINDINGS} unresolved findings (${MAX_OPEN_FINDINGS + overflow} reported). ` +
+      'This pull request is a no-go as it stands: split it or rework it.',
+  ]
+}
+
 function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
   const blocking: Finding[] = []
   const advisory: Finding[] = []
@@ -138,7 +156,7 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
   section('Fixed', fixed, 'fixed')
   if (blocking.length + advisory.length + fixed.length === 0) out.push('No findings.', '')
 
-  const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : [])]
+  const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : []), ...overflowNotice(s)]
   if (notices.length > 0) {
     out.push('### Gate notices', '')
     for (const n of notices) out.push(`- ${oneLine(n)}`)

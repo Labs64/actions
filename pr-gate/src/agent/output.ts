@@ -6,9 +6,6 @@ export class AgentOutputError extends Error {
   override name = 'AgentOutputError'
 }
 
-/** At most this many new findings per run are kept; the rest are dropped with a notice. */
-export const MAX_NEW_FINDINGS = 20
-
 // Caps keep the summary comment under GitHub's size limit; over-long text is shortened, not rejected.
 const nonEmpty = z.string().trim().min(1)
 const clipped = (max: number) => z.string().transform((s) => truncate(s, max))

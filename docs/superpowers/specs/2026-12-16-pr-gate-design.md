@@ -165,6 +165,11 @@ shadowing).
 7. **Verdict**: the step fails if there is at least one open, non-overridden
    blocking finding; otherwise it succeeds. Branch protection can then require
    the check.
+   At most 10 findings are unresolved (open) at a time, whatever their severity
+   or overrides (user decision). New findings beyond that are not stored; their
+   count is saved in the state as `overflow`, and while it is above zero the
+   verdict is blocked, whatever the overrides, and the summary says the pull
+   request is a no-go: split it or rework it. Each reconciled run recounts it.
 
 ### Findings schema (agent output)
 

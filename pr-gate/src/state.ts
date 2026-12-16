@@ -43,6 +43,8 @@ const StateSchema = z.object({
   ruleOverrides: z.record(z.string(), OverrideSchema),
   forceRerun: z.boolean().optional(),
   lastError: z.string().optional(),
+  /** New findings not stored because the open-findings limit was reached. */
+  overflow: z.number().int().nonnegative().optional(),
 })
 
 export type Location = z.infer<typeof FindingSchema>['location'] & {}
@@ -52,6 +54,9 @@ export type Finding = z.infer<typeof FindingSchema>
 export type State = z.infer<typeof StateSchema>
 
 const MARKER_RE = /<!-- pr-gate:state (\S+) -->/g
+
+/** At most this many findings are open at once; more makes the pull request a no-go. */
+export const MAX_OPEN_FINDINGS = 10
 
 export function emptyState(): State {
   return { version: 1, nextId: 1, findings: [], ruleOverrides: {} }
@@ -114,6 +119,8 @@ export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity
 }
 
 export function verdict(s: State, rules: Rule[]): 'pass' | 'fail' {
+  // Too many findings is a no-go that no override lifts.
+  if ((s.overflow ?? 0) > 0) return 'fail'
   return s.findings.some((f) => f.status === 'open' && effectiveSeverity(f, rules, s) === 'blocking')
     ? 'fail'
     : 'pass'

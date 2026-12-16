@@ -85,3 +85,9 @@ test('a rule named like an Object.prototype member is not treated as overridden'
   expect(effectiveSeverity(g, ctorRules, emptyState())).toBe('blocking')
   expect(verdict({ ...emptyState(), findings: [g] }, ctorRules)).toBe('fail')
 })
+test('overflow round-trips and blocks the verdict', () => {
+  const s = { ...emptyState(), nextId: 2, overflow: 3 }
+  expect(decodeState(encodeState(s)).state).toEqual(s)
+  expect(verdict(s, rules)).toBe('fail')
+  expect(verdict({ ...s, overflow: 0 }, rules)).toBe('pass')
+})

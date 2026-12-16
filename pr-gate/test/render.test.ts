@@ -254,3 +254,19 @@ describe('render edge cases', () => {
     expect(b).not.toContain('**Verdict: blocked**')
   })
 })
+
+describe('open-findings overflow', () => {
+  it('says the pull request is a no-go and stays blocked', () => {
+    const o = { by: 'alice', reason: 'ok', at: 't' }
+    const open = Array.from({ length: 10 }, (_, i) => finding({ id: `F${i + 1}`, override: o }))
+    const b = renderSummary(state(open, { overflow: 2, ruleOverrides: { 'single-concern': o } }), BUILTIN_RULES, ctx)
+    expect(b).toContain(
+      '- More than 10 unresolved findings (12 reported). This pull request is a no-go as it stands: split it or rework it.',
+    )
+    expect(b).toContain('**Verdict: blocked**')
+  })
+
+  it('has no overflow notice without overflow', () => {
+    expect(renderSummary(state([finding({})]), BUILTIN_RULES, ctx)).not.toContain('More than 10 unresolved')
+  })
+})

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentOutput } from '../src/agent/output.js'
 import { reconcile } from '../src/reconcile.js'
 import { BUILTIN_RULES } from '../src/rules/builtin.js'
-import { emptyState, type Finding, type State } from '../src/state.js'
+import { MAX_OPEN_FINDINGS, emptyState, type Finding, type State, verdict } from '../src/state.js'
 
 const ctx = {
   headSha: 'abcdef1234567890',
@@ -316,5 +316,52 @@ describe('reconcile', () => {
     const { state } = reconcile(stateWith(finding({ rule: 'pr-size', override: o })), null, c)
     expect(state.findings[0]!.override).toBeUndefined()
     expect(state.findings[0]!.history.at(-1)!.text).toMatch(/ Override cleared\.$/)
+  })
+})
+
+describe('reconcile open-findings limit', () => {
+  const newFinding = (i: number) => ({ rule: 'single-concern', title: `T${i}`, explanation: 'E', anchor: 'a.ts' })
+
+  it('stores at most 10 open findings and counts the rest as overflow', () => {
+    const out: AgentOutput = { previous: [], findings: Array.from({ length: 12 }, (_, i) => newFinding(i)) }
+    const { state, actions } = reconcile(emptyState(), out, ctx)
+    expect(MAX_OPEN_FINDINGS).toBe(10)
+    expect(state.findings.map((f) => f.title)).toEqual(Array.from({ length: 10 }, (_, i) => `T${i}`))
+    expect(state.nextId).toBe(11)
+    expect(state.overflow).toBe(2)
+    expect(actions).toHaveLength(10)
+  })
+
+  it('blocks on overflow even with every finding and the rule overridden', () => {
+    const out: AgentOutput = { previous: [], findings: Array.from({ length: 12 }, (_, i) => newFinding(i)) }
+    const o = { by: 'alice', reason: 'ok', at: 't' }
+    const { state } = reconcile(emptyState(), out, ctx)
+    const overridden: State = {
+      ...state,
+      findings: state.findings.map((f) => ({ ...f, override: o })),
+      ruleOverrides: { 'single-concern': o },
+    }
+    expect(verdict(overridden, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it('counts existing open findings, not fixed ones, against the limit', () => {
+    const open = Array.from({ length: 9 }, (_, i) => finding({ id: `F${i + 1}` }))
+    const fixed = finding({ id: 'F10', status: 'fixed', fixedIn: 'x' })
+    const out: AgentOutput = { previous: [], findings: [newFinding(0), newFinding(1), newFinding(2)] }
+    const { state } = reconcile(stateWith(...open, fixed), out, ctx)
+    expect(state.findings.filter((f) => f.status === 'open')).toHaveLength(10)
+    expect(state.findings.map((f) => f.id)).toContain('F11')
+    expect(state.overflow).toBe(2)
+  })
+
+  it('clears the overflow on the next run with fewer findings', () => {
+    const open = Array.from({ length: 10 }, (_, i) => finding({ id: `F${i + 1}` }))
+    const out: AgentOutput = {
+      previous: [{ id: 'F1', status: 'fixed', note: 'done' }],
+      findings: [newFinding(0)],
+    }
+    const { state } = reconcile({ ...stateWith(...open), overflow: 2 }, out, ctx)
+    expect(state.overflow ?? 0).toBe(0)
+    expect(state.findings.filter((f) => f.status === 'open')).toHaveLength(10)
   })
 })

@@ -1,6 +1,6 @@
 import type { AgentOutput, NewFinding, PreviousVerdict } from './agent/output.js'
 import type { Rule } from './rules/builtin.js'
-import type { Finding, HistoryEntry, State } from './state.js'
+import { type Finding, type HistoryEntry, MAX_OPEN_FINDINGS, type State } from './state.js'
 
 export type ThreadAction =
   | { kind: 'open'; id: string }
@@ -89,6 +89,7 @@ export function reconcile(
   }
 
   let nextId = s.nextId
+  let overflow = 0
   if (out !== null) {
     const seen = new Set<string>()
     for (const v of out.previous) {
@@ -110,7 +111,13 @@ export function reconcile(
       if (n.rule === 'single-concern' && mixedCleanup) return false
       return true
     }
+    let open = findings.filter((f) => f.status === 'open').length
     for (const n of out.findings.filter(keep)) {
+      if (open >= MAX_OPEN_FINDINGS) {
+        overflow++
+        continue
+      }
+      open++
       const f: Finding = {
         id: `F${nextId++}`,
         rule: n.rule,
@@ -131,5 +138,7 @@ export function reconcile(
   const state: State = { ...s, findings, nextId, lastReviewedSha: ctx.headSha }
   delete state.forceRerun
   delete state.lastError
+  if (overflow > 0) state.overflow = overflow
+  else delete state.overflow
   return { state, actions }
 }
