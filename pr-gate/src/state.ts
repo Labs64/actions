@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Rule } from './rules/builtin.js'
+import { truncate } from './text.js'
 import type { Severity } from './types.js'
 
 const OverrideSchema = z.object({ by: z.string(), reason: z.string(), at: z.string() })
@@ -65,6 +66,8 @@ export function emptyState(): State {
 /** History is never rendered; only the latest entries are kept, so the state stays small. */
 const MAX_HISTORY = 5
 const MAX_FIXED_HISTORY = 2
+/** Explanations shortened to fit the summary are cut to this many characters. */
+export const SHORT_EXPLANATION = 300
 
 /** A fixed finding keeps only what the summary, its thread and a reopen need. */
 function leanFixed(f: Finding): Finding {
@@ -72,10 +75,11 @@ function leanFixed(f: Finding): Finding {
     id: f.id,
     rule: f.rule,
     title: f.title,
-    explanation: '',
+    explanation: truncate(f.explanation, SHORT_EXPLANATION),
     status: f.status,
     history: f.history.slice(-MAX_FIXED_HISTORY),
   }
+  if (f.mechanical !== undefined) lean.mechanical = f.mechanical
   if (f.fixedIn !== undefined) lean.fixedIn = f.fixedIn
   if (f.location !== undefined) lean.location = f.location
   if (f.anchor !== undefined) lean.anchor = f.anchor
@@ -141,14 +145,15 @@ export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity
   return rule.severity
 }
 
-/** Open findings plus those not stored because of the limit. */
-export function unresolvedCount(s: State): number {
-  return s.findings.filter((f) => f.status === 'open').length + (s.overflow ?? 0)
+/** Open findings of active rules plus those not stored because of the limit. */
+export function unresolvedCount(s: State, rules: Rule[]): number {
+  const active = new Set(rules.map((r) => r.id))
+  return s.findings.filter((f) => f.status === 'open' && active.has(f.rule)).length + (s.overflow ?? 0)
 }
 
 export function verdict(s: State, rules: Rule[]): 'pass' | 'fail' {
   // Too many unresolved findings is a no-go that no override lifts.
-  if (unresolvedCount(s) > MAX_OPEN_FINDINGS) return 'fail'
+  if (unresolvedCount(s, rules) > MAX_OPEN_FINDINGS) return 'fail'
   return s.findings.some((f) => f.status === 'open' && effectiveSeverity(f, rules, s) === 'blocking')
     ? 'fail'
     : 'pass'

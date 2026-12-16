@@ -6,6 +6,7 @@ import {
   type State,
   effectiveSeverity,
   encodeState,
+  SHORT_EXPLANATION,
   ruleOverride,
   unresolvedCount,
   verdict,
@@ -70,7 +71,6 @@ export const SHORTENED_NOTICE = "Finding details were shortened to fit GitHub's 
 const SOFT_LIMIT = 60_000
 /** GitHub rejects comment bodies longer than this. */
 const HARD_LIMIT = 65_536
-const SHORT_EXPLANATION = 300
 
 type SummaryContext = {
   threadUrl: (f: Finding) => string | undefined
@@ -97,6 +97,8 @@ export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): str
   const bareState = { ...s, findings: s.findings.map(bareFinding) }
   const bare = renderFull(bareState, rules, shortCtx)
   if (bare.length <= HARD_LIMIT) return bare
+  // Fits for up to 10 open findings at the input caps, the most reconcile adds. More open findings,
+  // possible only through many reopens, could still exceed the limit and throw here.
   const minimal = renderMinimal(bareState, rules, ctx)
   if (minimal.length > HARD_LIMIT) {
     throw new Error(`The PR Gate summary is too large to post (${minimal.length} characters, limit ${HARD_LIMIT}).`)
@@ -110,6 +112,7 @@ function bareFinding(f: Finding): Finding {
   return b
 }
 
+const MINIMAL_NOTICE_MAX = 1000
 export const MINIMAL_NOTICE = "The full summary did not fit GitHub's comment size limit; see the finding threads."
 
 /**
@@ -118,21 +121,27 @@ export const MINIMAL_NOTICE = "The full summary did not fit GitHub's comment siz
  */
 function renderMinimal(s: State, rules: Rule[], ctx: SummaryContext): string {
   const { blocking, advisory, fixed } = groups(s, rules)
-  const notices = [MINIMAL_NOTICE, ...overflowNotice(s)]
+  const notices = [
+    MINIMAL_NOTICE,
+    ...ctx.notices,
+    ...(s.lastError !== undefined ? [s.lastError] : []),
+    ...overflowNotice(s, rules),
+  ]
   return [
     ...header(s, rules, ctx),
     `${blocking.length} blocking, ${advisory.length} advisory, ${fixed.length} fixed`,
     '',
     '### Gate notices',
     '',
-    ...notices.map((n) => `- ${n}`),
+    // Notices carry repository and agent text; capped so the minimal summary stays bounded.
+    ...notices.map((n) => `- ${truncate(oneLine(n), MINIMAL_NOTICE_MAX)}`),
     '',
     encodeState({ ...s, findings: s.findings.filter((f) => f.status !== 'fixed') }),
   ].join('\n')
 }
 
-function overflowNotice(s: State): string[] {
-  const unresolved = unresolvedCount(s)
+function overflowNotice(s: State, rules: Rule[]): string[] {
+  const unresolved = unresolvedCount(s, rules)
   if (unresolved <= MAX_OPEN_FINDINGS) return []
   return [
     `More than ${MAX_OPEN_FINDINGS} unresolved findings (${unresolved} reported). ` +
@@ -184,7 +193,7 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
   section('Fixed', fixed, 'fixed')
   if (blocking.length + advisory.length + fixed.length === 0) out.push('No findings.', '')
 
-  const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : []), ...overflowNotice(s)]
+  const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : []), ...overflowNotice(s, rules)]
   if (notices.length > 0) {
     out.push('### Gate notices', '')
     for (const n of notices) out.push(`- ${oneLine(n)}`)

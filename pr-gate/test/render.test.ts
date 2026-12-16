@@ -319,3 +319,41 @@ describe('open findings above the limit after a reopen', () => {
     expect(renderSummary(state(open, { overflow: 2 }), BUILTIN_RULES, ctx)).toContain('(12 reported)')
   })
 })
+
+describe('active rules and the limit', () => {
+  it('does not count findings of a disabled rule', () => {
+    const active = Array.from({ length: 9 }, (_, i) => finding({ id: `F${i + 1}`, mechanical: true, rule: 'pr-size' }))
+    const disabled = Array.from({ length: 3 }, (_, i) => finding({ id: `F${i + 10}`, rule: 'gone' }))
+    const b = renderSummary(state([...active, ...disabled]), BUILTIN_RULES, ctx)
+    expect(b).not.toContain('More than 10 unresolved')
+    expect(b).toContain('**Verdict: passed**')
+  })
+})
+
+describe('minimal summary notices', () => {
+  it('keeps the context notices and the last error, one line each', () => {
+    const path = 'p'.repeat(500)
+    const fixed = Array.from({ length: 200 }, (_, i) =>
+      finding({
+        id: `F${i + 1}`,
+        status: 'fixed',
+        fixedIn: 'f'.repeat(40),
+        title: 'T'.repeat(200),
+        location: { path, line: 1 },
+        anchor: path,
+        thread: { commentId: 1, nodeId: 'n', path, level: 'line' },
+        history: Array.from({ length: 2 }, () => ({ at: 't', kind: 'updated' as const, text: 'H'.repeat(1020) })),
+      }),
+    )
+    const b = renderSummary(state(fixed, { nextId: 201, lastError: 'agent\nbroke' }), BUILTIN_RULES, {
+      ...ctx,
+      notices: ['first\nnotice'],
+    })
+    expect(b).toContain("The full summary did not fit GitHub's comment size limit; see the finding threads.")
+    expect(b).toContain('- first notice')
+    expect(b).toContain('- agent broke')
+    const long = renderSummary(state(fixed, { nextId: 201 }), BUILTIN_RULES, { ...ctx, notices: ['N'.repeat(5000)] })
+    expect(long).toContain(`- ${'N'.repeat(999)}…`)
+    expect(long).not.toContain('N'.repeat(1000))
+  })
+})

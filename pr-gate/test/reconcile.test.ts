@@ -378,3 +378,14 @@ describe('reconcile reopen above the limit', () => {
     expect(verdict({ ...state, findings: state.findings.map((f) => ({ ...f, override: o })) }, BUILTIN_RULES)).toBe('fail')
   })
 })
+
+describe('reconcile limit with inactive rules', () => {
+  it('does not count open findings of inactive rules', () => {
+    const active = Array.from({ length: 9 }, (_, i) => finding({ id: `F${i + 1}` }))
+    const inactive = Array.from({ length: 3 }, (_, i) => finding({ id: `F${i + 10}`, rule: 'gone' }))
+    const out: AgentOutput = { previous: [], findings: [{ rule: 'single-concern', title: 'N', explanation: 'E', anchor: 'a.ts' }] }
+    const { state } = reconcile(stateWith(...active, ...inactive), out, ctx)
+    expect(state.findings.map((f) => f.title)).toContain('N')
+    expect(state.overflow ?? 0).toBe(0)
+  })
+})

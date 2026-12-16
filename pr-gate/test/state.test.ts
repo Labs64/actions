@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Rule } from '../src/rules/builtin.js'
-import { decodeState, effectiveSeverity, emptyState, encodeState, verdict } from '../src/state.js'
+import { decodeState, effectiveSeverity, emptyState, encodeState, unresolvedCount, verdict } from '../src/state.js'
 import type { Finding, Override } from '../src/state.js'
 
 const o: Override = { by: 'alice', reason: 'ok', at: '2026-12-16T00:00:00Z' }
@@ -99,7 +99,7 @@ test('encodeState keeps fixed findings lean and open findings whole', () => {
     id: 'F1',
     rule: 'single-concern',
     title: 't',
-    explanation: 'long explanation',
+    explanation: 'X'.repeat(400),
     mechanical: true,
     location: { path: 'a.ts', line: 2 },
     anchor: 'a.ts',
@@ -120,7 +120,8 @@ test('encodeState keeps fixed findings lean and open findings whole', () => {
     id: 'F1',
     rule: 'single-concern',
     title: 't',
-    explanation: '',
+    explanation: `${'X'.repeat(299)}…`,
+    mechanical: true,
     status: 'fixed',
     fixedIn: 'abc',
     location: { path: 'a.ts', line: 2 },
@@ -135,4 +136,11 @@ test('more than 10 open findings block even without overflow and with every over
   const s = { ...emptyState(), nextId: 12, findings: open, ruleOverrides: { 'pr-size': o } }
   expect(verdict(s, rules)).toBe('fail')
   expect(verdict({ ...s, findings: open.slice(0, 10) }, rules)).toBe('pass')
+})
+test('only findings of active rules count toward the limit', () => {
+  const active = Array.from({ length: 9 }, (_, i) => ({ ...f, id: `F${i + 1}` }))
+  const disabled = Array.from({ length: 3 }, (_, i) => ({ ...f, id: `F${i + 10}`, rule: 'gone' }))
+  const s = { ...emptyState(), nextId: 13, findings: [...active, ...disabled] }
+  expect(unresolvedCount(s, rules)).toBe(9)
+  expect(verdict({ ...s, findings: [...active.map((a) => ({ ...a, override: o })), ...disabled] }, rules)).toBe('pass')
 })

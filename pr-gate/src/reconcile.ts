@@ -111,7 +111,7 @@ export function reconcile(
       if (n.rule === 'single-concern' && mixedCleanup) return false
       return true
     }
-    let open = findings.filter((f) => f.status === 'open').length
+    let open = findings.filter((f) => f.status === 'open' && activeRules.has(f.rule)).length
     for (const n of out.findings.filter(keep)) {
       if (open >= MAX_OPEN_FINDINGS) {
         overflow++
