@@ -81,7 +81,7 @@ type SummaryContext = {
 /**
  * Renders the summary comment, shortening finding details in the rendered list and the saved state
  * when it would not fit: first explanations are cut to 300 characters, then explanations, split
- * lists and history are dropped.
+ * lists and history are dropped, and last only the verdict and counts are rendered.
  */
 export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): string {
   const full = renderFull(s, rules, ctx)
@@ -93,22 +93,41 @@ export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): str
     shortCtx,
   )
   if (shortened.length <= SOFT_LIMIT) return shortened
-  const bare = renderFull(
-    {
-      ...s,
-      findings: s.findings.map((f) => {
-        const b = { ...f, explanation: '', history: [] }
-        delete b.split
-        return b
-      }),
-    },
-    rules,
-    shortCtx,
-  )
-  if (bare.length > HARD_LIMIT) {
-    throw new Error(`The PR Gate summary is too large to post (${bare.length} characters, limit ${HARD_LIMIT}).`)
+  const bareState = { ...s, findings: s.findings.map(bareFinding) }
+  const bare = renderFull(bareState, rules, shortCtx)
+  if (bare.length <= HARD_LIMIT) return bare
+  const minimal = renderMinimal(bareState, rules, ctx)
+  if (minimal.length > HARD_LIMIT) {
+    throw new Error(`The PR Gate summary is too large to post (${minimal.length} characters, limit ${HARD_LIMIT}).`)
   }
-  return bare
+  return minimal
+}
+
+function bareFinding(f: Finding): Finding {
+  const b = { ...f, explanation: '', history: [] }
+  delete b.split
+  return b
+}
+
+export const MINIMAL_NOTICE = "The full summary did not fit GitHub's comment size limit; see the finding threads."
+
+/**
+ * The last resort: the verdict and counts only. The saved state drops fixed findings entirely;
+ * nextId stays, so finding IDs are never reused.
+ */
+function renderMinimal(s: State, rules: Rule[], ctx: SummaryContext): string {
+  const { blocking, advisory, fixed } = groups(s, rules)
+  const notices = [MINIMAL_NOTICE, ...overflowNotice(s)]
+  return [
+    ...header(s, rules, ctx),
+    `${blocking.length} blocking, ${advisory.length} advisory, ${fixed.length} fixed`,
+    '',
+    '### Gate notices',
+    '',
+    ...notices.map((n) => `- ${n}`),
+    '',
+    encodeState({ ...s, findings: s.findings.filter((f) => f.status !== 'fixed') }),
+  ].join('\n')
 }
 
 function overflowNotice(s: State): string[] {
@@ -120,7 +139,7 @@ function overflowNotice(s: State): string[] {
   ]
 }
 
-function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
+function groups(s: State, rules: Rule[]): { blocking: Finding[]; advisory: Finding[]; fixed: Finding[] } {
   const blocking: Finding[] = []
   const advisory: Finding[] = []
   const fixed: Finding[] = []
@@ -133,8 +152,11 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
     if (sev === 'blocking') blocking.push(f)
     else if (sev === 'advisory' || sev === 'overridden') advisory.push(f)
   }
+  return { blocking, advisory, fixed }
+}
 
-  const out: string[] = [
+function header(s: State, rules: Rule[], ctx: SummaryContext): string[] {
+  return [
     '<!-- pr-gate:summary -->',
     '## PR Gate',
     '',
@@ -145,6 +167,11 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
         : '**Verdict: passed**',
     '',
   ]
+}
+
+function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
+  const { blocking, advisory, fixed } = groups(s, rules)
+  const out = header(s, rules, ctx)
   const section = (title: string, list: Finding[], kind: 'blocking' | 'advisory' | 'fixed'): void => {
     if (list.length === 0) return
     out.push(`### ${title}`, '')

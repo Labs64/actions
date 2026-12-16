@@ -64,9 +64,32 @@ export function emptyState(): State {
 
 /** History is never rendered; only the latest entries are kept, so the state stays small. */
 const MAX_HISTORY = 5
+const MAX_FIXED_HISTORY = 2
+
+/** A fixed finding keeps only what the summary, its thread and a reopen need. */
+function leanFixed(f: Finding): Finding {
+  const lean: Finding = {
+    id: f.id,
+    rule: f.rule,
+    title: f.title,
+    explanation: '',
+    status: f.status,
+    history: f.history.slice(-MAX_FIXED_HISTORY),
+  }
+  if (f.fixedIn !== undefined) lean.fixedIn = f.fixedIn
+  if (f.location !== undefined) lean.location = f.location
+  if (f.anchor !== undefined) lean.anchor = f.anchor
+  if (f.thread !== undefined) lean.thread = f.thread
+  return lean
+}
 
 export function encodeState(s: State): string {
-  const kept: State = { ...s, findings: s.findings.map((f) => ({ ...f, history: f.history.slice(-MAX_HISTORY) })) }
+  const kept: State = {
+    ...s,
+    findings: s.findings.map((f) =>
+      f.status === 'fixed' ? leanFixed(f) : { ...f, history: f.history.slice(-MAX_HISTORY) },
+    ),
+  }
   return `<!-- pr-gate:state ${Buffer.from(JSON.stringify(kept), 'utf8').toString('base64')} -->`
 }
 

@@ -91,3 +91,41 @@ test('overflow round-trips and blocks the verdict', () => {
   expect(verdict(s, rules)).toBe('fail')
   expect(verdict({ ...s, overflow: 0 }, rules)).toBe('pass')
 })
+test('encodeState keeps fixed findings lean and open findings whole', () => {
+  const history = Array.from({ length: 6 }, (_, i) => ({ at: `t${i}`, kind: 'updated' as const, text: `h${i}` }))
+  const thread = { commentId: 1, nodeId: 'n', path: 'a.ts', level: 'line' as const }
+  const full = {
+    id: 'F1',
+    rule: 'single-concern',
+    title: 't',
+    explanation: 'long explanation',
+    mechanical: true,
+    location: { path: 'a.ts', line: 2 },
+    anchor: 'a.ts',
+    split: [{ concern: 'c', files: ['a.ts'] }],
+    thread,
+    history,
+  }
+  const s = {
+    ...emptyState(),
+    nextId: 3,
+    findings: [
+      { ...full, status: 'fixed' as const, fixedIn: 'abc' },
+      { ...full, id: 'F2', status: 'open' as const },
+    ],
+  }
+  const [fixed, open] = decodeState(encodeState(s)).state.findings
+  expect(fixed).toEqual({
+    id: 'F1',
+    rule: 'single-concern',
+    title: 't',
+    explanation: '',
+    status: 'fixed',
+    fixedIn: 'abc',
+    location: { path: 'a.ts', line: 2 },
+    anchor: 'a.ts',
+    thread,
+    history: history.slice(-2),
+  })
+  expect(open).toEqual({ ...full, id: 'F2', status: 'open', history: history.slice(-5) })
+})

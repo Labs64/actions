@@ -270,3 +270,37 @@ describe('open-findings overflow', () => {
     expect(renderSummary(state([finding({})]), BUILTIN_RULES, ctx)).not.toContain('More than 10 unresolved')
   })
 })
+
+describe('minimal summary', () => {
+  const path = 'p'.repeat(500)
+  const big = (id: string, o: Partial<Finding>): Finding =>
+    finding({
+      id,
+      title: 'T'.repeat(200),
+      explanation: 'E'.repeat(2000),
+      location: { path, line: 1 },
+      anchor: path,
+      split: Array.from({ length: 10 }, () => ({ concern: 'C'.repeat(300), files: Array.from({ length: 50 }, () => path) })),
+      thread: { commentId: 1, nodeId: 'n'.repeat(100), path, level: 'line' },
+      history: Array.from({ length: 5 }, () => ({ at: 't', sha: 's'.repeat(40), kind: 'updated' as const, text: 'H'.repeat(1020) })),
+      ...o,
+    })
+
+  it('fits 10 open findings at max lengths plus 200 fixed ones without throwing', () => {
+    const over = { by: 'u'.repeat(39), reason: 'R'.repeat(200), at: 't' }
+    const open = Array.from({ length: 10 }, (_, i) => big(`F${i + 1}`, i < 5 ? { override: over } : {}))
+    const fixed = Array.from({ length: 200 }, (_, i) => big(`F${i + 11}`, { status: 'fixed', fixedIn: 'f'.repeat(40) }))
+    const s = state([...open, ...fixed], { nextId: 211, overflow: 3 })
+    const b = renderSummary(s, BUILTIN_RULES, ctx)
+    expect(b.length).toBeLessThanOrEqual(65_536)
+    expect(b.split('\n')[0]).toBe('<!-- pr-gate:summary -->')
+    expect(b).toContain('## PR Gate')
+    expect(b).toContain('**Verdict: blocked**')
+    expect(b).toContain('5 blocking, 5 advisory, 200 fixed')
+    expect(b).toContain("The full summary did not fit GitHub's comment size limit; see the finding threads.")
+    const saved = decodeState(b).state
+    expect(saved.nextId).toBe(211)
+    expect(saved.overflow).toBe(3)
+    expect(saved.findings.map((f) => f.id)).toEqual(open.map((f) => f.id))
+  })
+})
