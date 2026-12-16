@@ -62,3 +62,11 @@ test('no marker but visible F ids → nextId above them, with warning', () => {
 test('corrupted marker content does not inflate nextId', () => {
   expect(decodeState('F2 here\n<!-- pr-gate:state F99 -->').state.nextId).toBe(3)
 })
+
+test('round trip with a thread whose node id is unknown', () => {
+  const thread = { commentId: 4, nodeId: null, path: 'a.ts', level: 'line' as const }
+  const s = { ...emptyState(), nextId: 2, findings: [{ ...f, title: 't', explanation: 'e', thread }] }
+  const r = decodeState(encodeState(s))
+  expect(r.warning).toBeUndefined()
+  expect(r.state).toEqual(s)
+})

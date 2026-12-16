@@ -27,7 +27,7 @@ const FindingSchema = z.object({
   thread: z
     .object({
       commentId: z.number(),
-      nodeId: z.string(),
+      nodeId: z.string().nullable(),
       path: z.string(),
       level: z.enum(['line', 'file']),
     })
