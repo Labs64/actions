@@ -308,8 +308,13 @@ real GitHub account named `pr-gate` gets notified.
 - An override is recorded in the summary comment state with user, reason and
   time, and shown in the summary ("overridden by @user: reason"). A rule
   override sticks for the life of the PR, across new pushes, until revoked; a
-  finding override stays on its finding. Overridden findings are still
-  reported, as advisory.
+  finding override stays on its finding until revoked or the finding is fixed.
+  Fixing a finding clears its override, so a reopened finding is blocking
+  again. Overridden findings are still reported, as advisory.
+- A command may save an override while a gate run is in progress. Before
+  writing, the gate re-reads the summary and takes every override (per finding
+  and per rule) that changed since the run started; for the others it keeps its
+  own value, so an override cleared on fix is not restored.
 - The action replies to the command comment to confirm or reject it, and for a
   finding with a thread, also records the override or revoke in that thread.
 - Clearing the check: a comment-triggered run cannot change the PR's existing
@@ -336,7 +341,12 @@ permissions:
   actions: write
 jobs:
   pr-gate:
-    if: github.event_name == 'pull_request' || startsWith(github.event.comment.body, '/pr-gate')
+    # Fork and Dependabot PRs get no secrets, so they are skipped instead of failing.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]')
+      || (github.event_name != 'pull_request' && startsWith(github.event.comment.body, '/pr-gate'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

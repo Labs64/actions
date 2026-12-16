@@ -34,12 +34,16 @@ Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gat
        secrets: inherit
    ```
 
-Triggers and permissions stay in the caller, because a called workflow cannot grant itself more permissions than the caller gives it.
+Triggers and permissions stay in the caller, because a called workflow cannot grant itself more permissions than the caller gives it. Keep the `pull_request` trigger and the two comment triggers in this one workflow file: commands re-run the gate's workflow run, and the gate reads the state that commands write.
+
+To make the gate block merges, mark its check as required in branch protection (or a ruleset). The check is named after the job, `pr-gate` (shown as `pr-gate / pr-gate` when called through the reusable workflow). With `on-error: pass` (the default), a run in which the gate itself fails, for example when OpenRouter is down, shows as green. When the agent failed, the summary comment says the verdict was not evaluated.
 
 The workflow skips:
 
 - pull requests from forks, because they get no secrets;
 - pull requests opened by Dependabot, for the same reason.
+
+Both are skipped silently: no comment is posted, and `/pr-gate` commands on fork pull requests get no reply.
 
 Every action input except `openrouter-api-key` and `github-token` can be passed with `with:`. Empty means the action's default:
 
@@ -70,7 +74,7 @@ The extra input `runs-on` (default `ubuntu-latest`) takes a runner label, or a J
       runs-on: '["self-hosted", "linux"]'
 ```
 
-The runner must be able to run Docker container actions.
+The runner must be able to run Docker container actions and pull `ghcr.io/labs64/pr-gate` without credentials, so the GHCR package must be public.
 
 ## Using the action directly
 
@@ -79,7 +83,12 @@ For cases the reusable workflow does not cover:
 ```yaml
 jobs:
   pr-gate:
-    if: github.event_name == 'pull_request' || startsWith(github.event.comment.body, '/pr-gate')
+    # Fork and Dependabot PRs get no secrets, so they are skipped instead of failing.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]')
+      || (github.event_name != 'pull_request' && startsWith(github.event.comment.body, '/pr-gate'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -92,7 +101,7 @@ jobs:
 
 Use the same `on:` and `permissions:` as in the standard setup. Keep `persist-credentials: false` on the checkout: otherwise the token is written to `.git/config`, where the agent can read it.
 
-pr-gate must sit in its own workflow file. Re-running a single job restarts the whole workflow run, so other jobs in the same file would run again too, and the gate is re-run by the action itself after an override.
+pr-gate must sit in its own workflow file, with the `pull_request` and comment triggers in that same file. After an override the action re-runs the whole workflow run, so other jobs in the same file would run again.
 
 Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate recognises its own comments as `github-actions[bot]`.
 
@@ -149,7 +158,8 @@ Comment on the PR (or reply in a finding thread) with:
 - Finding IDs (`F1`, `F2`, ...) are shown in the summary comment and in each thread, and stay the same across pushes.
 - In a reply inside a finding thread the target can be left out: `/pr-gate override: reason` overrides that finding.
 - Allowed: users with at least `override-permission` on the repository, and never the PR author. Others get a reply saying the command was ignored.
-- Overrides are recorded in the summary comment with user, reason and time. Overridden findings are still reported, as advisory. A rule override lasts for the life of the PR; a finding override stays on its finding until revoked or fixed.
+- Overrides are recorded in the summary comment with user, reason and time. Overridden findings are still reported, as advisory. A rule override lasts for the life of the PR; a finding override stays on its finding until revoked or fixed. Fixing a finding clears its override, so if the finding is later reopened it is blocking again.
+- A command may land while a gate run is in progress. The gate keeps every override added, changed or revoked by a command during its run; a `/pr-gate rerun` sent then is answered with a request to send it again after the run finishes.
 - After an override or revoke the action re-runs the latest gate run for the PR's head commit. That re-run reuses stored findings and makes no model call, which turns the check green or red.
 - Comment-triggered runs use the workflow from the default branch, so commands only work once the workflow is merged there.
 
