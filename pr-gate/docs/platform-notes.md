@@ -1,0 +1,75 @@
+# Platform notes (verified 2026-12-16)
+
+Results of the platform checks the pr-gate design depends on.
+
+## OpenCode
+
+- Version pinned: `@opencode/cli@2.5.1` (`opencode v2.5.1`), installed with
+  `npm install -g` on `node:24-bookworm-slim`.
+- Invocation: `opencode run --format json --model openrouter/<model> "<prompt>"`
+  with `OPENROUTER_API_KEY` in the environment.
+- Output is newline-delimited JSON. Every event has `type`, `sessionID` and
+  `timestamp`. Types seen:
+  - `step_start`: a model step begins (`part.type: "step-start"`).
+  - `tool_use`: a tool call; `part.tool` (e.g. `read`), `part.state.status`,
+    `part.state.input`.
+  - `text`: assistant text; the text is in `part.text`.
+  - `step_finish`: `part.reason` (`tool-calls` or `stop`), `part.tokens`,
+    `part.cost`.
+  - `retry`: a provider error being retried; `error.type` (e.g.
+    `provider.rate-limit`), `attempt`.
+  - `error`: a fatal error; `error.type` (e.g. `provider.quota`,
+    `provider.rate-limit`), `error.message`, `error.status`.
+- **Final answer:** the `part.text` of the last `text` event. Fixture:
+  `test/fixtures/opencode-run.ndjson`.
+- **Exit codes:** `0` on success; `1` after an `error` event. Fixture of a
+  failed run (OpenRouter 402, no credits): `test/fixtures/opencode-run-error.ndjson`.
+- The API key never appears in the output (checked in both fixtures).
+
+### Read-only permissions
+
+This system config at `/etc/opencode/opencode.json` leaves the agent with only
+`read`, `glob` and `grep`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "deny" },
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" }
+  ]
+}
+```
+
+- With it and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
+  allowing everything was ignored: asked to create a file and run `ls`, the
+  agent reported it only had grep, glob and read; no file was created; exit 0.
+- Control run without the system config: the agent listed `edit, glob, grep,
+  question, read, shell, skill, subagent, webfetch, websearch, write, execute`.
+  Denied tools are removed from the agent entirely, not just refused.
+
+## GitHub token (workflow `GITHUB_TOKEN`)
+
+Checked on a throwaway PR in Labs64/actions (#1, closed and deleted).
+
+| Check | `contents: read`, `pull-requests: write`, `actions: write` | with `contents: write` |
+|---|---|---|
+| (a) file-level review comment (`subject_type: file`) | works | works |
+| (b) `resolveReviewThread` / `unresolveReviewThread` | **FORBIDDEN** ("Resource not accessible by integration") | works |
+| (c) `POST /actions/runs/{id}/rerun` on a completed `pull_request` run | works (the run went to attempt 2) | not retested |
+
+(c) was called from a `pull_request` run, not an `issue_comment` run, because
+comment-triggered workflows run from the default branch and the throwaway
+workflow existed only on its branch. Same token, same permission set.
+
+**Consequence:** resolving threads needs `contents: write`, which the spec's
+permission list (`contents: read`) does not grant.
+
+## OpenRouter
+
+The key provided for the spike belongs to an account with no purchased
+credits: paid models return 402 `provider.quota`. The spike used free models
+(`z-ai/glm-5.3:free`, `nvidia/nemotron-3.5-super-vl:free`), which are
+rate-limited.
