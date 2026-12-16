@@ -56,7 +56,10 @@ describe('reconcile', () => {
   it('drops findings for unknown or inactive rules', () => {
     const out: AgentOutput = {
       previous: [],
-      findings: [{ rule: 'nope', title: 'T', explanation: 'E', anchor: 'a' }],
+      findings: [
+        { rule: 'nope', title: 'T', explanation: 'E', anchor: 'a' },
+        { rule: 'single-concern', title: 'T', explanation: 'E', anchor: 'a' },
+      ],
     }
     const r = reconcile(emptyState(), out, { ...ctx, rules: BUILTIN_RULES.filter((x) => x.id === 'pr-size') })
     expect(r.state.findings).toEqual([])
@@ -181,18 +184,120 @@ describe('reconcile', () => {
   it('auto-fix takes precedence over an agent verdict', () => {
     const s = stateWith(finding({ rule: 'pr-size' }))
     const c = { ...ctx, sizeOverLimit: false, size: { lines: 120, limit: 500 } }
-    const { actions } = reconcile(s, { previous: [{ id: 'F1', status: 'updated', note: 'n' }], findings: [] }, c)
-    expect(actions).toHaveLength(2)
+    const out: AgentOutput = { previous: [{ id: 'F1', status: 'reopened', note: 'back' }], findings: [] }
+    const { state, actions } = reconcile(s, out, c)
+    expect(state.findings[0]!.status).toBe('fixed')
+    expect(actions).toEqual([
+      { kind: 'reply', id: 'F1', text: 'Fixed in abcdef1: now 120 changed lines, under the limit of 500.' },
+      { kind: 'resolve', id: 'F1' },
+    ])
   })
 
-  it('sets lastReviewedSha, clears forceRerun and lastError, and does not mutate input', () => {
-    const s = stateWith(finding())
-    const snapshot = structuredClone(s)
+  it('sets lastReviewedSha and clears forceRerun and lastError', () => {
     const out: AgentOutput = { previous: [{ id: 'F1', status: 'fixed', note: 'x' }], findings: [] }
-    const { state } = reconcile(s, out, ctx)
+    const { state } = reconcile(stateWith(finding()), out, ctx)
     expect(state.lastReviewedSha).toBe(ctx.headSha)
     expect(state.forceRerun).toBeUndefined()
     expect(state.lastError).toBeUndefined()
-    expect(s).toEqual(snapshot)
+  })
+
+  it('does not mutate its inputs', () => {
+    const deepFreeze = <T>(o: T): T => {
+      if (o && typeof o === 'object') {
+        Object.values(o).forEach(deepFreeze)
+        Object.freeze(o)
+      }
+      return o
+    }
+    const s = stateWith(
+      finding(),
+      finding({ id: 'F2', status: 'fixed', fixedIn: 'old', location: undefined, anchor: 'z.ts' }),
+    )
+    const out: AgentOutput = {
+      previous: [
+        { id: 'F1', status: 'updated', note: 'n', location: { path: 'b.ts', line: 2 } },
+        { id: 'F2', status: 'reopened', note: 'back' },
+      ],
+      findings: [
+        {
+          rule: 'single-concern',
+          title: 'T',
+          explanation: 'E',
+          location: { path: 'c.ts', line: 1 },
+          split: [{ concern: 'x', files: ['c.ts'] }],
+        },
+      ],
+    }
+    const sBefore = structuredClone(s)
+    const outBefore = structuredClone(out)
+    deepFreeze(s)
+    deepFreeze(out)
+    const r = reconcile(s, out, ctx)
+    expect(s).toEqual(sBefore)
+    expect(out).toEqual(outBefore)
+    expect(r.state.nextId).toBe(4)
+    expect(s.nextId).toBe(3)
+    expect(r.state.findings[1]!.fixedIn).toBeUndefined()
+    expect(s.findings[1]!.fixedIn).toBe('old')
+  })
+
+  it('orders actions by output verdict order, then new findings', () => {
+    const s = stateWith(finding(), finding({ id: 'F2' }))
+    const out: AgentOutput = {
+      previous: [
+        { id: 'F2', status: 'fixed', note: 'two' },
+        { id: 'F1', status: 'updated', note: 'one' },
+      ],
+      findings: [{ rule: 'single-concern', title: 'T', explanation: 'E', anchor: 'a' }],
+    }
+    expect(reconcile(s, out, ctx).actions).toEqual([
+      { kind: 'reply', id: 'F2', text: 'Fixed in abcdef1: two' },
+      { kind: 'resolve', id: 'F2' },
+      { kind: 'reply', id: 'F1', text: 'Updated in abcdef1: one' },
+      { kind: 'open', id: 'F3' },
+    ])
+  })
+
+  it('applies only the first verdict per id', () => {
+    const s = stateWith(finding())
+    const out: AgentOutput = {
+      previous: [
+        { id: 'F1', status: 'fixed', note: 'gone' },
+        { id: 'F1', status: 'reopened', note: 'back' },
+      ],
+      findings: [],
+    }
+    const { state, actions } = reconcile(s, out, ctx)
+    expect(state.findings[0]!.status).toBe('fixed')
+    expect(actions).toEqual([
+      { kind: 'reply', id: 'F1', text: 'Fixed in abcdef1: gone' },
+      { kind: 'resolve', id: 'F1' },
+    ])
+  })
+
+  it('applies only the first of two updated verdicts', () => {
+    const out: AgentOutput = {
+      previous: [
+        { id: 'F1', status: 'updated', note: 'one' },
+        { id: 'F1', status: 'updated', note: 'two' },
+      ],
+      findings: [],
+    }
+    const { actions } = reconcile(stateWith(finding()), out, ctx)
+    expect(actions).toEqual([{ kind: 'reply', id: 'F1', text: 'Updated in abcdef1: one' }])
+  })
+
+  it('keeps single-concern when no-mixed-cleanup is inactive and dropped', () => {
+    const out: AgentOutput = {
+      previous: [],
+      findings: [
+        { rule: 'single-concern', title: 'S', explanation: 'E', anchor: 'a' },
+        { rule: 'no-mixed-cleanup', title: 'M', explanation: 'E', anchor: 'a' },
+      ],
+    }
+    const rules = BUILTIN_RULES.filter((r) => r.id !== 'no-mixed-cleanup')
+    const { state, actions } = reconcile(emptyState(), out, { ...ctx, rules })
+    expect(state.findings.map((f) => f.rule)).toEqual(['single-concern'])
+    expect(actions).toEqual([{ kind: 'open', id: 'F1' }])
   })
 })

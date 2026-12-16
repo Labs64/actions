@@ -88,7 +88,11 @@ export function reconcile(
 
   let nextId = s.nextId
   if (out !== null) {
+    const seen = new Set<string>()
     for (const v of out.previous) {
+      // Only the first verdict per id counts, so later ones cannot chain on its result.
+      if (seen.has(v.id)) continue
+      seen.add(v.id)
       const f = byId.get(v.id)
       if (f === undefined || autoFixed.has(f.id)) continue
       applyVerdict(f, v)
@@ -96,7 +100,7 @@ export function reconcile(
 
     const activeRules = new Set(ctx.rules.map((r) => r.id))
     const mixedCleanup =
-      out.findings.some((n) => n.rule === 'no-mixed-cleanup') ||
+      out.findings.some((n) => n.rule === 'no-mixed-cleanup' && activeRules.has(n.rule)) ||
       s.findings.some((f) => f.rule === 'no-mixed-cleanup' && f.status === 'open')
     const keep = (n: NewFinding): boolean => {
       if (!activeRules.has(n.rule)) return false
