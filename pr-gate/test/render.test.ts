@@ -112,3 +112,102 @@ describe('renderThreadBody', () => {
     expect(renderThreadBody(finding({ title: '<!-- x -->' }), 'line')).not.toContain('<!--')
   })
 })
+
+const P = '<!-- pr-gate:state X -->'
+const section = (b: string, name: string): string => {
+  const m = b.split(/^### /m).find((x) => x.startsWith(name + '\n'))
+  return m ?? ''
+}
+
+describe('review fixes', () => {
+  it('neutralizes every untrusted field in the summary', () => {
+    const f = finding({
+      rule: `single-concern${P}`,
+      title: P,
+      explanation: P,
+      split: [{ concern: P, files: [P] }],
+      location: { path: P, line: 1 },
+      anchor: P,
+      override: { by: P, reason: P, at: 't' },
+    })
+    const s = state([f, finding({ id: 'F2', status: 'fixed', fixedIn: P, title: P, rule: P })], { lastError: P })
+    const b = renderSummary(s, [...BUILTIN_RULES, { id: f.rule, description: '', severity: 'blocking', source: 'repo' }], {
+      ...ctx,
+      notices: [P],
+    })
+    expect(marker(b)).toBe(1)
+    expect(b.endsWith(encodeState(s))).toBe(true)
+  })
+
+  it('neutralizes thread bodies', () => {
+    const f = finding({
+      rule: P,
+      title: P,
+      explanation: P,
+      split: [{ concern: P, files: [P] }],
+      location: { path: P, line: 1 },
+      anchor: P,
+    })
+    expect(renderThreadBody(f, 'line')).not.toContain('<!--')
+    expect(renderThreadBody(f, 'file')).not.toContain('<!--')
+  })
+
+  it('places findings in the right section', () => {
+    const s = state([
+      finding({ id: 'F1' }),
+      finding({ id: 'F2', rule: 'pr-size', mechanical: true }),
+      finding({ id: 'F3', status: 'fixed', fixedIn: 'abcdef1' }),
+      finding({ id: 'F5', rule: 'gone' }),
+    ])
+    const b = renderSummary(s, BUILTIN_RULES, ctx)
+    const blocking = section(b, 'Blocking')
+    const advisory = section(b, 'Advisory')
+    const fixed = section(b, 'Fixed')
+    expect(blocking).toContain('**F1**')
+    expect(blocking).not.toMatch(/\*\*F[235]\*\*/)
+    expect(advisory).toContain('**F2**')
+    expect(advisory).not.toMatch(/\*\*F[135]\*\*/)
+    expect(fixed).toContain('**F3**')
+    expect(fixed).not.toMatch(/\*\*F[125]\*\*/)
+    expect(b).not.toContain('**F5**')
+  })
+
+  it('finding override wins over rule override', () => {
+    const fo = { by: 'finder', reason: 'f-reason', at: 't' }
+    const ro = { by: 'ruler', reason: 'r-reason', at: 't' }
+    const b = renderSummary(
+      state([finding({ override: fo })], { ruleOverrides: { 'single-concern': ro } }),
+      BUILTIN_RULES,
+      ctx,
+    )
+    expect(b).toContain('overridden by @finder: f-reason')
+    expect(b).not.toContain('ruler')
+  })
+
+  it('rule override puts finding under Advisory and passes', () => {
+    const ro = { by: 'ruler', reason: 'r-reason', at: 't' }
+    const b = renderSummary(state([finding({})], { ruleOverrides: { 'single-concern': ro } }), BUILTIN_RULES, ctx)
+    expect(section(b, 'Advisory')).toContain('**F1**')
+    expect(b).not.toContain('### Blocking')
+    expect(b).toContain('**Verdict: passed**')
+  })
+
+  it('defangs mentions in untrusted text but keeps the override attribution', () => {
+    const text = 'ping @org/team and @alice'
+    expect(neutralize(text)).not.toMatch(/@[a-z]/i)
+    expect(neutralize('mail a@b')).not.toMatch(/@b/)
+    const s = state([
+      finding({
+        title: text,
+        explanation: text,
+        split: [{ concern: text, files: [text] }],
+        override: { by: 'bob', reason: 'cc @carol', at: 't' },
+      }),
+    ])
+    const b = renderSummary(s, BUILTIN_RULES, { ...ctx, notices: [text] })
+    expect(b).toContain('overridden by @bob: cc')
+    expect(b).not.toMatch(/@(org|alice|carol)/)
+    const t = renderThreadBody(finding({ title: text, explanation: text, split: [{ concern: text, files: [text] }] }), 'line')
+    expect(t).not.toMatch(/@[a-z]/i)
+  })
+})

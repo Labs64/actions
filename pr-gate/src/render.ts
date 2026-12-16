@@ -5,8 +5,17 @@ export const FILE_LEVEL_NOTE = 'Applies to the whole PR; anchored here because G
 
 // Text from the PR, the agent or users must never open or close an HTML comment,
 // or it could forge the pr-gate:state / pr-gate:summary markers.
-export function neutralize(text: string): string {
+export function neutralizeComments(text: string): string {
   return text.replaceAll('<!--', '&lt;!--').replaceAll('-->', '--&gt;')
+}
+
+// A zero-width space after "@" stops GitHub from notifying people named in untrusted text.
+export function defangMentions(text: string): string {
+  return text.replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
+}
+
+export function neutralize(text: string): string {
+  return defangMentions(neutralizeComments(text))
 }
 
 function oneLine(text: string): string {
@@ -33,7 +42,7 @@ function findingLine(f: Finding, s: State, url: string | undefined, kind: 'block
   if (url) text += ` ([thread](${url}))`
   if (kind === 'fixed') return `- ~~${text}~~ — fixed in ${(f.fixedIn ?? '').slice(0, 7)}`
   const o = overrideFor(f, s)
-  if (o) text += ` — overridden by @${oneLine(o.by)}: ${oneLine(o.reason)}`
+  if (o) text += ` — overridden by @${neutralizeComments(o.by).replace(/\s+/g, ' ').trim()}: ${oneLine(o.reason)}`
   return `- ${text}`
 }
 
