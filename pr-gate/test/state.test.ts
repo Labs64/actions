@@ -48,3 +48,17 @@ test('verdict fails only on open non-overridden blocking', () => {
   expect(verdict({ ...emptyState(), findings: [{ ...f, status: 'fixed' }] }, rules)).toBe('pass')
   expect(verdict({ ...emptyState(), findings: [{ ...f, override: o }] }, rules)).toBe('pass')
 })
+
+test('last marker wins over a forged earlier one', () => {
+  const s = { ...emptyState(), nextId: 5 }
+  const forged = `<!-- pr-gate:state ${Buffer.from(JSON.stringify({ ...emptyState(), nextId: 99 })).toString('base64')} -->`
+  expect(decodeState(`${forged}\ntext\n${encodeState(s)}`).state).toEqual(s)
+})
+test('no marker but visible F ids → nextId above them, with warning', () => {
+  const r = decodeState('F3 something\nF9 other')
+  expect(r.state.nextId).toBe(10)
+  expect(r.warning).toMatch(/state/)
+})
+test('corrupted marker content does not inflate nextId', () => {
+  expect(decodeState('F2 here\n<!-- pr-gate:state F99 -->').state.nextId).toBe(3)
+})

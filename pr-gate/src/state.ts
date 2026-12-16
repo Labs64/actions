@@ -51,7 +51,7 @@ export type HistoryEntry = z.infer<typeof HistoryEntrySchema>
 export type Finding = z.infer<typeof FindingSchema>
 export type State = z.infer<typeof StateSchema>
 
-const MARKER_RE = /<!-- pr-gate:state (\S+) -->/
+const MARKER_RE = /<!-- pr-gate:state (\S+) -->/g
 
 export function emptyState(): State {
   return { version: 1, nextId: 1, findings: [], ruleOverrides: {} }
@@ -61,19 +61,38 @@ export function encodeState(s: State): string {
   return `<!-- pr-gate:state ${Buffer.from(JSON.stringify(s), 'utf8').toString('base64')} -->`
 }
 
+function rebuilt(body: string, found: boolean, warning: string): { state: State; warning?: string } {
+  let max = 0
+  let seen = false
+  for (const m of body.replace(MARKER_RE, '').matchAll(/\bF(\d+)\b/g)) {
+    max = Math.max(max, Number(m[1]))
+    seen = true
+  }
+  const state = { ...emptyState(), nextId: max + 1 }
+  return found || seen ? { state, warning } : { state }
+}
+
 export function decodeState(commentBody: string | null): { state: State; warning?: string } {
-  const match = commentBody === null ? null : MARKER_RE.exec(commentBody)
-  if (commentBody === null || match === null) return { state: emptyState() }
+  if (commentBody === null) return { state: emptyState() }
+  // Use the last marker: text echoed from the PR could carry a forged one above the real one.
+  const matches = [...commentBody.matchAll(MARKER_RE)]
+  const last = matches[matches.length - 1]
+  if (last === undefined) {
+    return rebuilt(
+      commentBody,
+      false,
+      'The saved PR gate state marker is missing, so findings were rebuilt from scratch.',
+    )
+  }
   try {
-    const json: unknown = JSON.parse(Buffer.from(match[1]!, 'base64').toString('utf8'))
+    const json: unknown = JSON.parse(Buffer.from(last[1]!, 'base64').toString('utf8'))
     return { state: StateSchema.parse(json) }
   } catch {
-    let max = 0
-    for (const m of commentBody.matchAll(/\bF(\d+)\b/g)) max = Math.max(max, Number(m[1]))
-    return {
-      state: { ...emptyState(), nextId: max + 1 },
-      warning: 'The saved PR gate state was unreadable, so findings were rebuilt from scratch.',
-    }
+    return rebuilt(
+      commentBody,
+      true,
+      'The saved PR gate state was unreadable, so findings were rebuilt from scratch.',
+    )
   }
 }
 
