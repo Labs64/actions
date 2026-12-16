@@ -1,6 +1,7 @@
 import type { Rule } from '../rules/builtin.js'
 import type { PrFile } from '../size.js'
 import type { Finding } from '../state.js'
+import { truncate } from '../text.js'
 
 export interface ThreadReply {
   author: string
@@ -20,10 +21,15 @@ export interface PromptInput {
   lastReviewedSha?: string
   sinceLast: PrFile[] | 'rewritten' | null
   maxDiffChars?: number
+  /** Files matching `size-exclude`: listed by name, their patches left out. */
+  excluded?: (file: PrFile) => boolean
 }
 
 const DEFAULT_MAX_DIFF_CHARS = 200_000
 const TRUNCATED = 'Diff truncated; read files from the workspace for the rest.'
+const EXCLUDED = '(excluded from size; patch omitted)'
+const MAX_REPLIES = 10
+const MAX_REPLY_CHARS = 2000
 
 const INSTRUCTIONS = `You are a read-only pull request reviewer. You may read, glob and grep the checked-out repository; you cannot change anything.
 
@@ -67,14 +73,19 @@ const OUTPUT_FORMAT = `Answer with a JSON object of this shape:
 "status" is one of open, updated, fixed, reopened. A finding needs either "location" or "anchor". "mechanical", "split" and the optional fields may be omitted.
 End your answer with exactly one \`\`\`json block.`
 
-function fileList(files: PrFile[]): string {
-  return files.map((f) => `- ${f.path} (+${f.additions}/-${f.deletions})`).join('\n')
+type Excluded = (file: PrFile) => boolean
+
+function fileList(files: PrFile[], excluded: Excluded): string {
+  return files
+    .map((f) => (excluded(f) ? `- ${f.path} ${EXCLUDED}` : `- ${f.path} (+${f.additions}/-${f.deletions})`))
+    .join('\n')
 }
 
-function patches(files: PrFile[], budget: number): string {
+function patches(files: PrFile[], budget: number, excluded: Excluded): string {
   const out: string[] = []
   let used = 0
   for (const f of files) {
+    if (excluded(f)) continue
     if (f.patch === undefined) {
       out.push(`### ${f.path}\n(no textual diff)`)
       continue
@@ -89,9 +100,9 @@ function patches(files: PrFile[], budget: number): string {
   return out.join('\n\n')
 }
 
-function diffBlock(files: PrFile[], budget: number): string {
+function diffBlock(files: PrFile[], budget: number, excluded: Excluded): string {
   if (files.length === 0) return '(no files)'
-  return `${fileList(files)}\n\n${patches(files, budget)}`
+  return `${fileList(files, excluded)}\n\n${patches(files, budget, excluded)}`
 }
 
 function previousBlock(previous: Finding[], discussion: Map<string, ThreadReply[]>): string {
@@ -100,12 +111,12 @@ function previousBlock(previous: Finding[], discussion: Map<string, ThreadReply[
       const where = f.location ? `${f.location.path}:${f.location.line}` : `${f.anchor ?? '(no location)'} (PR-level)`
       const lines = [`### ${f.id} [${f.status}] rule: ${f.rule}`, `Title: ${f.title}`, `Explanation: ${f.explanation}`, `Where: ${where}`]
       if (f.override) lines.push(`Override: overridden by @${f.override.by}: ${f.override.reason}`)
-      const replies = discussion.get(f.id) ?? []
+      const replies = (discussion.get(f.id) ?? []).slice(-MAX_REPLIES)
       if (replies.length > 0) {
         lines.push('Discussion:')
         for (const r of replies) {
           lines.push(`@${r.author}${r.canOverride ? ' (may override)' : ''}:`)
-          for (const l of r.body.split(/\r?\n|\r/)) lines.push(`  > ${l}`)
+          for (const l of truncate(r.body, MAX_REPLY_CHARS).split(/\r?\n|\r/)) lines.push(`  > ${l}`)
         }
       }
       return lines.join('\n')
@@ -115,6 +126,7 @@ function previousBlock(previous: Finding[], discussion: Map<string, ThreadReply[
 
 export function buildPrompt(input: PromptInput): string {
   const budget = input.maxDiffChars ?? DEFAULT_MAX_DIFF_CHARS
+  const excluded = input.excluded ?? (() => false)
   const sections: string[] = []
 
   sections.push(`## Instructions\n\n${INSTRUCTIONS}`)
@@ -140,11 +152,11 @@ export function buildPrompt(input: PromptInput): string {
     const body =
       input.sinceLast === 'rewritten'
         ? `The branch history was rewritten since the last reviewed commit (${input.lastReviewedSha}), so there is no incremental diff. Use the full diff.`
-        : `Changes since the last reviewed commit (${input.lastReviewedSha}):\n\n${diffBlock(input.sinceLast, budget)}`
+        : `Changes since the last reviewed commit (${input.lastReviewedSha}):\n\n${diffBlock(input.sinceLast, budget, excluded)}`
     sections.push(`## Changes since last review\n\n${body}`)
   }
 
-  sections.push(`## Full diff\n\n${diffBlock(input.files, budget)}`)
+  sections.push(`## Full diff\n\n${diffBlock(input.files, budget, excluded)}`)
   sections.push(`## Output format\n\n${OUTPUT_FORMAT}`)
 
   return sections.join('\n\n') + '\n'

@@ -581,6 +581,18 @@ describe('runGate model need', () => {
   })
 })
 
+describe('runGate prompt content', () => {
+  it('omits the patches of size-excluded files', async () => {
+    const t = setup({
+      config: { sizeExclude: ['*.lock'] },
+      files: [...files, { path: 'yarn.lock', additions: 900, deletions: 0, patch: 'LOCK-PATCH' }],
+    })
+    await t.run()
+    expect(t.prompt()).toContain('- yarn.lock (excluded from size; patch omitted)')
+    expect(t.prompt()).not.toContain('LOCK-PATCH')
+  })
+})
+
 describe('runGate notices', () => {
   it('adds no warning when the rules file is missing', async () => {
     const t = setup({ rulesFile: null })

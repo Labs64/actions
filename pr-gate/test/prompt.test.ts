@@ -116,4 +116,32 @@ describe('buildPrompt', () => {
     expect(p).toContain('(no textual diff)')
     expect(p).not.toContain('Diff truncated')
   })
+
+  it('lists size-excluded files by name only, without their patches', () => {
+    const files = [
+      { path: 'src/a.ts', additions: 3, deletions: 1, patch: 'KEEP-PATCH' },
+      { path: 'yarn.lock', additions: 900, deletions: 20, patch: 'LOCK-PATCH' },
+    ]
+    const excluded = (f: { path: string }) => f.path === 'yarn.lock'
+    const p = buildPrompt(base({ files, excluded, lastReviewedSha: 'abc', sinceLast: files }))
+    expect(p).toContain('- yarn.lock (excluded from size; patch omitted)')
+    expect(p).not.toContain('LOCK-PATCH')
+    expect(p).not.toContain('### yarn.lock')
+    expect(p).toContain('KEEP-PATCH')
+  })
+
+  it('keeps only the last 10 replies per finding and truncates long ones', () => {
+    const replies: ThreadReply[] = Array.from({ length: 12 }, (_, i) => ({
+      author: `u${i}`,
+      canOverride: false,
+      body: i === 11 ? 'y'.repeat(2500) : `reply ${i}`,
+      at: 'x',
+    }))
+    const p = buildPrompt(base({ previous: [finding()], discussion: new Map([['F1', replies]]) }))
+    expect(p).not.toContain('@u0:')
+    expect(p).not.toContain('@u1:')
+    expect(p).toContain('@u2:\n  > reply 2')
+    expect(p).toContain(`  > ${'y'.repeat(1999)}…`)
+    expect(p).not.toContain('y'.repeat(2000))
+  })
 })

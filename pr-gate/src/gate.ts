@@ -7,7 +7,7 @@ import { reconcile, type ThreadAction } from './reconcile.js'
 import { renderSummary, renderThreadBody } from './render.js'
 import type { Rule } from './rules/builtin.js'
 import { loadRules } from './rules/load.js'
-import { countSize, type PrFile } from './size.js'
+import { countSize, type PrFile, sizeExcluder } from './size.js'
 import { type Finding, type State, decodeState, verdict } from './state.js'
 import type { Config, RepoRole } from './types.js'
 
@@ -120,6 +120,7 @@ async function review(
     discussion: await discussion(deps, state.findings),
     ...(last !== undefined ? { lastReviewedSha: last } : {}),
     sinceLast,
+    excluded: sizeExcluder(config.sizeExclude),
   })
   const text = await deps.runAgent(prompt, {
     model: config.model,
