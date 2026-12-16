@@ -651,7 +651,7 @@ describe('runGate merge before write', () => {
   })
 })
 
-const THREADS_NOT_UPDATED = 'Some finding threads could not be updated; they will be retried on the next run.'
+const THREADS_NOT_UPDATED = 'Some finding threads could not be updated; see the workflow log for details.'
 
 describe('runGate GitHub errors', () => {
   it('contains a failed thread action, keeps opened threads and still writes the summary', async () => {

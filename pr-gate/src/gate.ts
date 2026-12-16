@@ -16,7 +16,7 @@ import type { Config, RepoRole } from './types.js'
 export const CONTENTS_WRITE_NOTICE =
   'Finding threads are not resolved automatically: grant the workflow `contents: write` to enable it.'
 export const THREADS_NOT_UPDATED_NOTICE =
-  'Some finding threads could not be updated; they will be retried on the next run.'
+  'Some finding threads could not be updated; see the workflow log for details.'
 
 export interface Logger {
   info(msg: string): void
