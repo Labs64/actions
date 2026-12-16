@@ -83,3 +83,35 @@ test('meetsPermission follows the role order', () => {
   expect(meetsPermission('admin', 'admin')).toBe(true)
   expect(meetsPermission('write', 'maintain')).toBe(false)
 })
+
+test('a lone CR ends the first line', () => {
+  expect(parseCommand('/pr-gate override F1: ok\rinjected')).toEqual({
+    kind: 'override',
+    target: { type: 'finding', id: 'F1' },
+    reason: 'ok',
+  })
+})
+
+test('Unicode line separators end the first line', () => {
+  for (const sep of [' ', ' ', '\u0085', '\u000b', '\u000c']) {
+    expect(parseCommand(`/pr-gate override F1: ok${sep}injected`)).toEqual({
+      kind: 'override',
+      target: { type: 'finding', id: 'F1' },
+      reason: 'ok',
+    })
+  }
+})
+
+test('override reason is capped at 200 characters', () => {
+  const long = 'a'.repeat(250)
+  expect(parseCommand(`/pr-gate override F1: ${long}`)).toEqual({
+    kind: 'override',
+    target: { type: 'finding', id: 'F1' },
+    reason: 'a'.repeat(200),
+  })
+})
+
+test('override reason at exactly 200 characters is kept whole', () => {
+  const exact = 'b'.repeat(200)
+  expect(parseCommand(`/pr-gate override: ${exact}`)).toEqual({ kind: 'override', reason: exact })
+})

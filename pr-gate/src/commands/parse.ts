@@ -15,11 +15,14 @@ const RULE_ID = /^[a-z0-9][a-z0-9-]*$/
 const INVALID_MESSAGE =
   'Unknown /pr-gate command. Valid commands: `/pr-gate override [<rule|F<n>>] [: reason]`, `/pr-gate revoke [<rule|F<n>>]`, `/pr-gate rerun`.'
 
+const LINE_BREAK = /\r\n|[\r\n\u0085\u000b\u000c\u2028\u2029]/
+const REASON_MAX_CHARS = 200
+
 const ROLE_ORDER: RepoRole[] = ['none', 'read', 'triage', 'write', 'maintain', 'admin']
 
 // Returns null when the comment is not a command. Only the first line is inspected.
 export function parseCommand(body: string): ParseResult | null {
-  const line = (body.split(/\r?\n/)[0] ?? '').trim()
+  const line = (body.split(LINE_BREAK)[0] ?? '').trim()
   if (line !== PREFIX && !line.startsWith(`${PREFIX} `) && !line.startsWith(`${PREFIX}\t`)) return null
 
   const rest = line.slice(PREFIX.length).trim()
@@ -41,7 +44,7 @@ export function parseCommand(body: string): ParseResult | null {
 
 function parseOverride(args: string): ParseResult {
   const colon = args.indexOf(':')
-  const reason = colon === -1 ? '' : args.slice(colon + 1).trim()
+  const reason = colon === -1 ? '' : [...args.slice(colon + 1).trim()].slice(0, REASON_MAX_CHARS).join('')
   const targetText = (colon === -1 ? args : args.slice(0, colon)).trim()
   if (targetText === '') return { kind: 'override', reason }
   const target = parseTarget(targetText)
