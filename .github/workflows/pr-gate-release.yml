@@ -1,0 +1,48 @@
+name: pr-gate release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that action.yml points at this release
+        id: version
+        run: |
+          image_tag="$(sed -n 's|^[[:space:]]*image:[[:space:]]*docker://ghcr.io/labs64/pr-gate:\(.*\)$|\1|p' pr-gate/action.yml)"
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$image_tag" != "$version" ]; then
+            echo "::error::pr-gate/action.yml image tag '${image_tag}' does not match release '${version}'"
+            exit 1
+          fi
+          echo "value=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: pr-gate
+          push: true
+          tags: ghcr.io/labs64/pr-gate:${{ steps.version.outputs.value }}
+
+      - name: Move the major version tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          major="${version%%.*}"
+          git tag -f "v${major}" "$GITHUB_SHA"
+          git push -f origin "v${major}"

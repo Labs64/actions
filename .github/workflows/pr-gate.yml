@@ -1,0 +1,74 @@
+name: pr-gate
+
+# Reusable workflow. Triggers and permissions stay in the caller; see pr-gate/README.md.
+on:
+  workflow_call:
+    secrets:
+      PR_GATE_OPENROUTER_API_KEY:
+        required: false
+    inputs:
+      runs-on:
+        description: Runner label, or a JSON array of labels for self-hosted runners.
+        type: string
+        default: ubuntu-latest
+      model:
+        description: OpenRouter model ID.
+        type: string
+        default: ''
+      rules:
+        description: 'Per-rule overrides, one per line: `<id>: off | blocking | advisory`. Unlisted rules keep their defaults.'
+        type: string
+        default: ''
+      rules-file:
+        description: Path to extra rules in the target repository. A missing file is not an error.
+        type: string
+        default: ''
+      size-limit:
+        description: Changed-line threshold for the pr-size rule.
+        type: string
+        default: ''
+      size-exclude:
+        description: Newline-separated globs excluded from the size count. Empty means the built-in list.
+        type: string
+        default: ''
+      timeout-minutes:
+        description: Hard cap on the agent run, in minutes.
+        type: string
+        default: ''
+      on-error:
+        description: '`pass` or `fail` when the gate itself cannot evaluate the pull request.'
+        type: string
+        default: ''
+      override-permission:
+        description: Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`).
+        type: string
+        default: ''
+
+jobs:
+  pr-gate:
+    # Fork and Dependabot PRs get no repository secrets, so they are skipped instead of failing.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]')
+      || (github.event_name != 'pull_request' && startsWith(github.event.comment.body, '/pr-gate'))
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    concurrency:
+      group: pr-gate-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Keeps the GITHUB_TOKEN out of .git/config, where the read-only agent could read it.
+          persist-credentials: false
+      - uses: Labs64/actions/pr-gate@v1
+        with:
+          openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
+          model: ${{ inputs.model }}
+          rules: ${{ inputs.rules }}
+          rules-file: ${{ inputs.rules-file }}
+          size-limit: ${{ inputs.size-limit }}
+          size-exclude: ${{ inputs.size-exclude }}
+          timeout-minutes: ${{ inputs.timeout-minutes }}
+          on-error: ${{ inputs.on-error }}
+          override-permission: ${{ inputs.override-permission }}

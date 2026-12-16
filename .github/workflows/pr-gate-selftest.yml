@@ -1,0 +1,43 @@
+name: pr-gate self-test
+
+# Runs the gate on this repository's own PRs, building the image from the checked-out code.
+# Comment-triggered runs use the workflow and checkout from the default branch, so
+# `/pr-gate` commands only work once this workflow is on `main`.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  contents: write   # resolves finding threads; `read` works with a notice
+  pull-requests: write
+  actions: write
+
+jobs:
+  pr-gate:
+    # Fork and Dependabot PRs get no repository secrets, so they are skipped instead of failing.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]')
+      || (github.event_name != 'pull_request' && startsWith(github.event.comment.body, '/pr-gate'))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-gate-selftest-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Keeps the GITHUB_TOKEN out of .git/config, where the read-only agent could read it.
+          persist-credentials: false
+      - name: Build the action image from this checkout
+        run: |
+          sed -i 's|^\(\s*image:\s*\).*|\1Dockerfile|' pr-gate/action.yml
+          grep -qE '^\s*image:\s*Dockerfile$' pr-gate/action.yml
+      - uses: ./pr-gate
+        with:
+          openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
+          model: nvidia/nemotron-3.5-super-vl:free

@@ -1,0 +1,172 @@
+# pr-gate
+
+A GitHub Action that checks pull requests against built-in and repository rules using an AI agent. Findings become review threads on the PR and a summary comment. Blocking findings fail the check.
+
+The PR's diff and files are read by a model through OpenRouter, so the code leaves GitHub. Do not use it on repositories where that is not acceptable.
+
+## Standard setup
+
+Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gate.yml`. It holds the job, event filter, concurrency, checkout and the action step.
+
+1. Set the OpenRouter key once as an org secret, available to all repositories:
+
+   ```sh
+   gh secret set --org Labs64 PR_GATE_OPENROUTER_API_KEY --visibility all
+   ```
+
+2. Add this workflow to the repository (the whole per-repository setup):
+
+   ```yaml
+   on:
+     pull_request:
+       types: [opened, synchronize, reopened, ready_for_review]
+     issue_comment:
+       types: [created]
+     pull_request_review_comment:
+       types: [created]
+   permissions:
+     contents: write   # resolves finding threads; `read` works with a notice
+     pull-requests: write
+     actions: write
+   jobs:
+     pr-gate:
+       uses: Labs64/actions/.github/workflows/pr-gate.yml@v1
+       secrets: inherit
+   ```
+
+Triggers and permissions stay in the caller, because a called workflow cannot grant itself more permissions than the caller gives it.
+
+The workflow skips:
+
+- pull requests from forks, because they get no secrets;
+- pull requests opened by Dependabot, for the same reason.
+
+Every action input except `openrouter-api-key` and `github-token` can be passed with `with:`. Empty means the action's default:
+
+```yaml
+jobs:
+  pr-gate:
+    uses: Labs64/actions/.github/workflows/pr-gate.yml@v1
+    secrets: inherit
+    with:
+      size-limit: '600'
+      rules: |
+        no-mixed-cleanup: advisory
+```
+
+To use a different key, pass it instead of `secrets: inherit`:
+
+```yaml
+    secrets:
+      PR_GATE_OPENROUTER_API_KEY: ${{ secrets.MY_OTHER_KEY }}
+```
+
+### Self-hosted runners
+
+The extra input `runs-on` (default `ubuntu-latest`) takes a runner label, or a JSON array of labels:
+
+```yaml
+    with:
+      runs-on: '["self-hosted", "linux"]'
+```
+
+The runner must be able to run Docker container actions.
+
+## Using the action directly
+
+For cases the reusable workflow does not cover:
+
+```yaml
+jobs:
+  pr-gate:
+    if: github.event_name == 'pull_request' || startsWith(github.event.comment.body, '/pr-gate')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Labs64/actions/pr-gate@v1
+        with:
+          openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
+```
+
+Use the same `on:` and `permissions:` as in the standard setup. Keep `persist-credentials: false` on the checkout: otherwise the token is written to `.git/config`, where the agent can read it.
+
+pr-gate must sit in its own workflow file. Re-running a single job restarts the whole workflow run, so other jobs in the same file would run again too, and the gate is re-run by the action itself after an override.
+
+Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate recognises its own comments as `github-actions[bot]`.
+
+## Inputs
+
+| Input | Default | Meaning |
+|-------|---------|---------|
+| `openrouter-api-key` | required | OpenRouter API key, from a repository or org secret. |
+| `model` | `anthropic/claude-sonnet-5.5` | OpenRouter model ID. |
+| `github-token` | `${{ github.token }}` | Token for reading the pull request and posting comments. |
+| `rules` | empty | Per-rule overrides, one per line: `<id>: off \| blocking \| advisory`. Unlisted rules keep their defaults. |
+| `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repository. A missing file is not an error. |
+| `size-limit` | `400` | Changed-line threshold for the `pr-size` rule. |
+| `size-exclude` | empty (built-in list) | Newline-separated globs excluded from the size count. Empty means: `**/package-lock.json`, `**/yarn.lock`, `**/pnpm-lock.yaml`, `**/composer.lock`, `**/Gemfile.lock`, `**/Cargo.lock`, `**/poetry.lock`, `**/go.sum`, `**/generated/**`, `vendor/**`, `dist/**`. |
+| `timeout-minutes` | `10` | Hard cap on the agent run, in minutes. |
+| `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the pull request. |
+| `override-permission` | `write` | Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
+
+## Built-in rules
+
+| ID | Default | Catches |
+|----|---------|---------|
+| `pr-size` | blocking | PR too big to review well. Changed lines are counted outside `size-exclude`; over `size-limit` the agent decides whether the size is real or mechanical (then advisory). |
+| `single-concern` | blocking | PR covers more than one concern and can clearly be split. |
+| `no-mixed-cleanup` | blocking | Cleanup or refactoring mixed with a functional change. Reported instead of `single-concern` when both apply. |
+
+Set a rule to `off`, `blocking` or `advisory` with the `rules` input.
+
+## Rules file
+
+Extra rules go in a Markdown file in the repository (default `.github/pr-gate-rules.md`), one rule per second-level heading. The heading is the rule ID and its default severity; the body says what the agent checks:
+
+```markdown
+## no-db-migrations-without-ticket (blocking)
+Any change under db/migrations must reference a ticket ID in the PR description.
+
+## changelog-entry (advisory)
+User-facing changes should add an entry to CHANGELOG.md.
+```
+
+The `rules` input can override repository rules by ID like built-in ones. A repository rule with the same ID as a built-in rule is rejected with a warning.
+
+## Commands
+
+Comment on the PR (or reply in a finding thread) with:
+
+| Command | Effect |
+|---------|--------|
+| `/pr-gate override <rule> [: reason]` | Blocking findings of `<rule>` become advisory on this PR. |
+| `/pr-gate override F<n> [: reason]` | Only finding `F<n>` becomes advisory. |
+| `/pr-gate revoke <rule> \| F<n>` | Removes the override. |
+| `/pr-gate rerun` | Re-evaluates the PR with the model instead of reusing stored findings. |
+
+- Finding IDs (`F1`, `F2`, ...) are shown in the summary comment and in each thread, and stay the same across pushes.
+- In a reply inside a finding thread the target can be left out: `/pr-gate override: reason` overrides that finding.
+- Allowed: users with at least `override-permission` on the repository, and never the PR author. Others get a reply saying the command was ignored.
+- Overrides are recorded in the summary comment with user, reason and time. Overridden findings are still reported, as advisory. A rule override lasts for the life of the PR; a finding override stays on its finding until revoked or fixed.
+- After an override or revoke the action re-runs the latest gate run for the PR's head commit. That re-run reuses stored findings and makes no model call, which turns the check green or red.
+- Comment-triggered runs use the workflow from the default branch, so commands only work once the workflow is merged there.
+
+## Permissions
+
+| Permission | Why |
+|------------|-----|
+| `pull-requests: write` | Posts the summary comment and review threads. |
+| `contents: write` | Resolves finding threads. With `contents: read` the gate works but leaves threads open and says so in a notice. |
+| `actions: write` | Re-runs the gate after an override or revoke. |
+
+The agent reads the PR with read-only tools. It has no GitHub token and only the OpenRouter key in its environment; the action's own code does all writing. On comment events nothing from the PR is checked out and the model is not called.
+
+## Missing secret
+
+If `PR_GATE_OPENROUTER_API_KEY` is not available to the repository, the run fails with a `ConfigError` that names it:
+
+> Missing openrouter-api-key: set the org secret PR_GATE_OPENROUTER_API_KEY and pass it to the action
+
+Check that the org secret is visible to the repository and that the caller uses `secrets: inherit` (or passes the key explicitly).
