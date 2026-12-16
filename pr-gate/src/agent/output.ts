@@ -5,7 +5,7 @@ export class AgentOutputError extends Error {
   override name = 'AgentOutputError'
 }
 
-const nonEmpty = z.string().min(1)
+const nonEmpty = z.string().trim().min(1)
 
 const LocationSchema = z.object({ path: nonEmpty, line: z.number().int().positive() })
 
@@ -16,9 +16,9 @@ const PreviousVerdictSchema = z
     note: z.string(),
     explanation: z.string().optional(),
     location: LocationSchema.optional(),
-    anchor: z.string().optional(),
+    anchor: nonEmpty.optional(),
   })
-  .refine((v) => v.note.length > 0 || v.status === 'open' || v.status === 'updated', {
+  .refine((v) => v.note.trim().length > 0 || v.status === 'open' || v.status === 'updated', {
     message: `note is required for status "fixed" and "reopened"`,
     path: ['note'],
   })
@@ -30,7 +30,7 @@ const NewFindingSchema = z
     explanation: nonEmpty,
     mechanical: z.boolean().optional(),
     location: LocationSchema.optional(),
-    anchor: z.string().optional(),
+    anchor: nonEmpty.optional(),
     split: z.array(z.object({ concern: z.string(), files: z.array(z.string()) })).optional(),
   })
   .refine((f) => f.location !== undefined || f.anchor !== undefined, {

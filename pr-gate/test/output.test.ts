@@ -51,3 +51,11 @@ test('split items validated', () =>
 test('garbage', () => expect(() => parseAgentOutput('sorry, I cannot')).toThrow(AgentOutputError))
 test('error message summarises issues', () =>
   expect(() => parseAgentOutput('{"previous":[],"findings":[{"title":"t"}]}')).toThrow(/findings\.0\.rule/))
+test('empty anchor does not satisfy location-or-anchor', () =>
+  expect(() => parseAgentOutput('{"previous":[],"findings":[{"rule":"r","title":"t","explanation":"e","anchor":""}]}')).toThrow(AgentOutputError))
+test('whitespace anchor rejected', () =>
+  expect(() => parseAgentOutput('{"previous":[],"findings":[{"rule":"r","title":"t","explanation":"e","anchor":"  "}]}')).toThrow(AgentOutputError))
+test('whitespace-only note on fixed rejected', () =>
+  expect(() => parseAgentOutput('{"previous":[{"id":"F1","status":"fixed","note":"  "}],"findings":[]}')).toThrow(AgentOutputError))
+test('whitespace-only title rejected', () =>
+  expect(() => parseAgentOutput('{"previous":[],"findings":[{"rule":"r","title":"  ","explanation":"e","anchor":"a"}]}')).toThrow(AgentOutputError))
