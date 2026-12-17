@@ -1,0 +1,19 @@
+# Local tooling
+.claude/settings.local.json
+.superpowers/
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Logs and local environment
+*.log
+.env
+.env.*
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
