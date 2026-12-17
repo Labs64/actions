@@ -19,7 +19,7 @@ Reusable GitHub Actions and workflows for Labs64 projects.
 
 ## Releasing
 
-Releases are per action. For `pr-gate`, set the image tag in `pr-gate/action.yml` to the new version, then push the tag `v<major>.<minor>.<patch>`. The release workflow fails if the two differ. Only a final release (no prerelease suffix) that is the highest one within its major moves the `v<major>` tag that callers pin to.
+The repository has one version for all actions: a `v<major>.<minor>.<patch>` tag releases everything in it. Today that is `pr-gate`: set the image tag in `pr-gate/action.yml` to the new version, then push the tag. The release workflow fails if the two differ. Only a final release (no prerelease suffix) that is the highest one within its major moves the `v<major>` tag that callers pin to.
 
 ## License
 

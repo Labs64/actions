@@ -35,9 +35,11 @@ CI (`pr-gate-ci.yml`) runs typecheck, tests and the image build. Run typecheck a
 
 Each fact lives in one document. Link instead of copying. User-facing behaviour goes in `pr-gate/README.md`, design intent in the spec, repository layout and release steps in the root README. Update the document that owns a fact when you change it.
 
-## Releases
+## Releases and versioning
 
 Do not push tags or move the `v<major>` tag. The release steps are in the root README, and the maintainer performs them.
+
+This repository is an internal collection and incubator for actions, with one shared version: a repo-wide `v<major>.<minor>.<patch>` tag releases every action. Do not introduce per-action tags. If a shared version starts to hurt, the plan is prefixed tags per action (`<action>/v1.0.0`). An action mature enough for the Marketplace moves to its own repository, because the Marketplace needs `action.yml` at the repository root. When a second action is added, extend `pr-gate-release.yml` to build every action's image and check each `action.yml` against the tag.
 
 ## Git
 
