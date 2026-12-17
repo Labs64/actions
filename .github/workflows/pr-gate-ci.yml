@@ -10,6 +10,7 @@ on:
     paths:
       - 'pr-gate/**'
       - '.github/workflows/pr-gate*.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
