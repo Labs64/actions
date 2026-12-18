@@ -30,6 +30,14 @@ jobs:
           cache-dependency-path: pr-gate/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - name: Install the OpenCode CLI pinned in the Dockerfile
+        run: |
+          version="$(sed -n 's|.*@opencode/cli@\([^ ]*\).*|\1|p' Dockerfile)"
+          npm install --no-fund --no-audit --prefix "$RUNNER_TEMP/opencode" "@opencode/cli@${version}"
+          echo "$RUNNER_TEMP/opencode/node_modules/.bin" >> "$GITHUB_PATH"
       - run: npm test
+        env:
+          # Makes test/model-isolation.test.ts fail, not skip, when the pinned CLI is missing.
+          REQUIRE_OPENCODE: '1'
       - name: Build image (not pushed)
         run: docker build .

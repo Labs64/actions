@@ -72,6 +72,32 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
   question, read, shell, skill, subagent, webfetch, websearch, write, execute`.
   Denied tools are removed from the agent entirely, not just refused.
 
+### Requests to other models (verified 2026-12-18, `opencode v2.5.1`)
+
+`opencode run --model openrouter/anthropic/claude-haiku-5.5` sends a second
+request per session to a different model: the built-in `title` agent names the
+session from the first message, which here is the whole prompt with the PR
+content. Neither the pr-gate code nor the system config chose that model.
+Against a local stand-in for OpenRouter (provider `baseURL` override, no real
+traffic) the run produced two `chat/completions` requests, one for
+`anthropic/claude-haiku-5.5` and one for `openai/gpt-6-luna-pro`, whose messages
+began with "You name conversations so the user can find them later" and the
+prompt.
+
+- `"agents": { "title": { "disabled": true } }` in the system config removes
+  the second request: one request, for the pinned model. `agents.title.model`
+  and the V1 `small_model` pin the title to the same model instead, but still
+  make a second request.
+- `test/model-isolation.test.ts` repeats this check with the real CLI and the
+  shipped config, using `OPENCODE_CONFIG` for the config file and
+  `OPENCODE_CONFIG_CONTENT` for the `baseURL` override. It fails when the title
+  agent is enabled. CI installs the CLI at the version in the Dockerfile and sets
+  `REQUIRE_OPENCODE=1`, so the test cannot skip there. Re-run it when the
+  OpenCode version changes: other auxiliary requests (compaction, for example)
+  would show up in the same check.
+- Not covered: requests that do not carry the prompt, such as the model catalog
+  and update checks.
+
 ## GitHub token (workflow `GITHUB_TOKEN`)
 
 Checked on a throwaway PR in Labs64/actions (#1, closed and deleted).
