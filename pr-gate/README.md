@@ -130,6 +130,8 @@ OpenCode offers free models for a limited time and can withdraw them. A withdraw
 
 Data handling: the default model's provider does not train on requests, but retains them for misuse review.
 
+With an `openrouter/` model, the agent's requests in a normal run go to that model only. The session-title request that OpenCode would send to a second model is disabled, and CI checks it ([platform notes](docs/platform-notes.md#requests-to-other-models-verified-2026-12-18-opencode-v251)). OpenRouter then routes the request to a provider that serves the model.
+
 To use a model through OpenRouter, set `model: openrouter/<id>` and provide the `PR_GATE_OPENROUTER_API_KEY` secret (see [Standard setup](#standard-setup)):
 
 ```yaml
