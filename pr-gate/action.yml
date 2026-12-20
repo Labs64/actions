@@ -54,6 +54,10 @@ inputs:
     description: Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`).
     required: false
     default: write
+  path:
+    description: Folder of the pull request checkout, relative to the workspace. Empty means the workspace itself.
+    required: false
+    default: ''
 runs:
   using: docker
   image: docker://ghcr.io/labs64/pr-gate:1.0.1
@@ -69,3 +73,4 @@ runs:
     PRGATE_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
     PRGATE_ON_ERROR: ${{ inputs.on-error }}
     PRGATE_OVERRIDE_PERMISSION: ${{ inputs.override-permission }}
+    PRGATE_PATH: ${{ inputs.path }}

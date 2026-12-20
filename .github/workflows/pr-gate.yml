@@ -63,10 +63,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # A folder no other job uses. On a self-hosted runner, a container job can leave root-owned
+          # files in the workspace that a checkout there cannot remove (actions/runner#434).
+          path: .pr-gate/repo
+          # The head commit, whose lines the findings point at. Comment runs keep the event's ref.
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
           # Keeps the GITHUB_TOKEN out of .git/config, where the read-only agent could read it.
           persist-credentials: false
       - uses: Labs64/actions/pr-gate@v1
         with:
+          path: .pr-gate/repo
           openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
           model: ${{ inputs.model }}
           rules: ${{ inputs.rules }}

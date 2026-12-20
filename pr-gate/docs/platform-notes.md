@@ -38,7 +38,7 @@ Results of the platform checks the pr-gate design depends on.
 ### Read-only permissions
 
 This system config at `/etc/opencode/opencode.json` leaves the agent with only
-`read`, `glob` and `grep`, and only inside the workspace:
+`read`, `glob` and `grep`, and only inside the checkout it runs in:
 
 ```json
 {
@@ -57,13 +57,23 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
   worktree; it is checked before `read` and is allowed by default in OpenCode
   v2 (OpenCode docs: `permissions.md`, "Directories" and "Defaults";
   `migrate-v1.md`). The last rule denies it, so the agent cannot read files such
-  as `/github/workflow/event.json` or `/proc/*/environ` outside
-  `GITHUB_WORKSPACE`. This rule was added after the spike and verified with a
+  as `/github/workflow/event.json` or `/proc/*/environ` outside the
+  checkout. This rule was added after the spike and verified with a
   live run of the built image (`nvidia/nemotron-3.5-super-vl:free`, prompt on
   stdin): `read` of `README.md` in the workspace succeeded; `read` of
   `/proc/1/environ`, `/proc/self/environ` and `/etc/hostname` each failed with
   `Permission denied: external_directory`, and neither the API key nor a decoy
   variable appeared in the output.
+- The project worktree is the folder of the nearest `.git`, so a checkout in a
+  subfolder of another repository is its own boundary (verified 2026-12-20,
+  `opencode/subq-savant-1.4-free`, built image, no `git` binary in it). A parent
+  repository at `/github/workspace` with a nested checkout at
+  `/github/workspace/.pr-gate/repo`, OpenCode started in the nested one: `read`
+  of `README.md` succeeded; `read` of `../../parent-secret.txt`,
+  `/github/workspace/parent-secret.txt`, `/proc/1/environ` and `/etc/hostname`
+  each failed with `Permission denied: external_directory`, and neither the
+  parent file's content nor a decoy variable appeared in the output.
+- OpenCode wrote nothing into the checkout (same run).
 
 - OpenCode writes `opencode.db`, `log/` and `repos/` under
   `$HOME/.local/share/opencode`, and nothing into the folder it runs in

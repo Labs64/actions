@@ -14,11 +14,20 @@ test('defaults', () => {
   expect(c.sizeExclude).toEqual(DEFAULT_SIZE_EXCLUDE)
   expect(c.ruleSettings.size).toBe(0)
   expect(c.splitMinLines).toBe(30)
-  expect(c.workspace).toBe('/w')
+  expect(c.repoDir).toBe('/w')
 })
-test('workspace defaults', () => {
+test('the checkout defaults to the default workspace', () => {
   const { GITHUB_WORKSPACE: _, ...env } = base
-  expect(readConfig(env).workspace).toBe('/github/workspace')
+  expect(readConfig(env).repoDir).toBe('/github/workspace')
+})
+test('path selects a checkout below the workspace', () => {
+  expect(readConfig({ ...base, PRGATE_PATH: '.pr-gate/repo' }).repoDir).toBe('/w/.pr-gate/repo')
+  expect(readConfig({ ...base, PRGATE_PATH: 'a/../b/' }).repoDir).toBe('/w/b')
+})
+test('a path outside the workspace is rejected', () => {
+  for (const path of ['..', '../w2', '/etc', 'a/../../x']) {
+    expect(() => readConfig({ ...base, PRGATE_PATH: path })).toThrow(`Invalid path: "${path}" (must be inside the workspace)`)
+  }
 })
 test('an openrouter model without a key names input and org secret', () =>
   expect(() => readConfig({ PRGATE_GITHUB_TOKEN: 't', PRGATE_MODEL: 'openrouter/anthropic/claude-sonnet-5.5' })).toThrow(

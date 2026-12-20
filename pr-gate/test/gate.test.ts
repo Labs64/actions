@@ -24,7 +24,7 @@ const baseConfig: Config = {
   timeoutMinutes: 10,
   onError: 'pass',
   overridePermission: 'write',
-  workspace: '/ws',
+  repoDir: '/ws',
 }
 
 const pull: PullInfo = {

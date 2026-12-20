@@ -15,5 +15,6 @@ export interface Config {
   timeoutMinutes: number
   onError: 'pass' | 'fail'
   overridePermission: 'write' | 'maintain' | 'admin'
-  workspace: string
+  /** The pull request checkout: the agent's working directory and the base of `rulesFile`. */
+  repoDir: string
 }

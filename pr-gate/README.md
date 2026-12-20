@@ -6,7 +6,7 @@ The PR's diff and files are read by a hosted model (a free OpenCode model by def
 
 ## Standard setup
 
-Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gate.yml`. It holds the job, event filter, concurrency, checkout and the action step.
+Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gate.yml`. It holds the job, event filter, concurrency, checkout and the action step. It checks out the pull request's head commit, the commit the findings point at, into `.pr-gate/repo` in the workspace (see [Self-hosted runners](#self-hosted-runners) for why).
 
 1. Only for OpenRouter models (see [Models](#models)): set the OpenRouter key once as an org secret, available to all repositories:
 
@@ -47,7 +47,7 @@ The workflow skips:
 
 Both are skipped silently: no comment is posted, and `/pr-gate` commands on fork pull requests get no reply.
 
-Every action input except `openrouter-api-key` and `github-token` can be passed with `with:`. Empty means the action's default:
+Every action input except `openrouter-api-key`, `github-token` and `path` can be passed with `with:`. Empty means the action's default:
 
 ```yaml
 jobs:
@@ -78,6 +78,8 @@ The extra input `runs-on` (default `ubuntu-latest`) takes a runner label, or a J
 
 The runner must be able to run Docker container actions and pull `ghcr.io/labs64/pr-gate` without credentials, so the GHCR package must be public.
 
+On a self-hosted runner, the jobs of a repository share one workspace folder. A container job runs as root, so it can leave files there that a later checkout on the host cannot remove, and that checkout fails with `Permission denied` ([actions/runner#434](https://github.com/actions/runner/issues/434)). The reusable workflow checks out into `.pr-gate/repo`, a folder no other job uses, so such files do not affect the gate. The gate itself writes nothing into the workspace. The repository's other jobs are not covered: run them either all in containers or all on the host.
+
 ## Using the action directly
 
 For cases the reusable workflow does not cover:
@@ -101,7 +103,7 @@ jobs:
           openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
 ```
 
-Use the same `on:` and `permissions:` as in the standard setup. Keep `persist-credentials: false` on the checkout: otherwise the token is written to `.git/config`, where the agent can read it.
+Use the same `on:` and `permissions:` as in the standard setup. Keep `persist-credentials: false` on the checkout: otherwise the token is written to `.git/config`, where the agent can read it. On a self-hosted runner that also runs container jobs, check out into a folder of its own and pass it as `path`, as the reusable workflow does (see [Self-hosted runners](#self-hosted-runners)).
 
 pr-gate must sit in its own workflow file, with the `pull_request` and comment triggers in that same file. After an override the action re-runs the whole workflow run, so other jobs in the same file would run again.
 
@@ -122,6 +124,7 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 | `timeout-minutes` | `10` | Hard cap on the agent run, in minutes. |
 | `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the pull request. |
 | `override-permission` | `write` | Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
+| `path` | empty | Folder of the pull request checkout, relative to the workspace. Empty means the workspace itself. The agent works in this folder and `rules-file` is read from it. The reusable workflow sets it to `.pr-gate/repo`. |
 
 ## Models
 
