@@ -37,7 +37,7 @@ describe('action.yml', () => {
 
   it('runs a pinned docker image with branding', () => {
     expect(action.runs.using).toBe('docker')
-    expect(action.runs.image).toBe('docker://ghcr.io/labs64/pr-gate:1.0.1')
+    expect(action.runs.image).toBe('docker://ghcr.io/labs64/pr-gate:1.1.0')
     expect(action.branding).toEqual({ icon: 'shield', color: 'blue' })
   })
 
