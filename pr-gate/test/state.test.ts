@@ -144,3 +144,16 @@ test('only findings of active rules count toward the limit', () => {
   expect(unresolvedCount(s, rules)).toBe(9)
   expect(verdict({ ...s, findings: [...active.map((a) => ({ ...a, override: o })), ...disabled] }, rules)).toBe('pass')
 })
+test('a small split downgrades the split rules only', () => {
+  const splitRules = [
+    { id: 'single-concern', severity: 'blocking', description: '', source: 'builtin' },
+    { id: 'no-mixed-cleanup', severity: 'blocking', description: '', source: 'builtin' },
+  ] as Rule[]
+  expect(effectiveSeverity({ ...f, rule: 'single-concern', smallSplit: 12 }, splitRules, emptyState())).toBe('advisory')
+  expect(effectiveSeverity({ ...f, rule: 'no-mixed-cleanup', smallSplit: 0 }, splitRules, emptyState())).toBe('advisory')
+  expect(effectiveSeverity({ ...f, smallSplit: 12 }, [...rules, ...splitRules], emptyState())).toBe('blocking')
+})
+test('a fixed finding keeps its small-split mark, so a reopen does not block', () => {
+  const s = { ...emptyState(), findings: [{ ...f, rule: 'single-concern', title: 't', explanation: 'e', status: 'fixed' as const, smallSplit: 12 }] }
+  expect(decodeState(encodeState(s)).state.findings[0]!.smallSplit).toBe(12)
+})

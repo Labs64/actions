@@ -13,6 +13,7 @@ test('defaults', () => {
   expect(c.overridePermission).toBe('write')
   expect(c.sizeExclude).toEqual(DEFAULT_SIZE_EXCLUDE)
   expect(c.ruleSettings.size).toBe(0)
+  expect(c.splitMinLines).toBe(30)
   expect(c.workspace).toBe('/w')
 })
 test('workspace defaults', () => {
@@ -60,4 +61,8 @@ test('size-exclude replaces defaults', () =>
 test('timeout-minutes is capped at 360', () => {
   expect(readConfig({ ...base, PRGATE_TIMEOUT_MINUTES: '360' }).timeoutMinutes).toBe(360)
   expect(() => readConfig({ ...base, PRGATE_TIMEOUT_MINUTES: '361' })).toThrow(/timeout-minutes.*360/)
+})
+test('split-min-lines', () => {
+  expect(readConfig({ ...base, PRGATE_SPLIT_MIN_LINES: '50' }).splitMinLines).toBe(50)
+  expect(() => readConfig({ ...base, PRGATE_SPLIT_MIN_LINES: '0' })).toThrow('Invalid split-min-lines: "0" (expected a positive integer)')
 })

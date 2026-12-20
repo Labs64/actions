@@ -15,6 +15,7 @@ const config: Config = {
   rulesFile: '.github/pr-gate-rules.md',
   sizeLimit: 400,
   sizeExclude: [],
+  splitMinLines: 30,
   timeoutMinutes: 10,
   onError: 'pass',
   overridePermission: 'write',

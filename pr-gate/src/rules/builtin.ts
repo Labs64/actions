@@ -20,13 +20,13 @@ export const BUILTIN_RULES: Rule[] = [
     severity: 'blocking',
     source: 'builtin',
     description:
-      'The PR covers more than one concern and can clearly be split into two or more PRs. Only report this when the split is clear. Name each concern and list the files belonging to it in `split`.',
+      'The PR solves more than one problem or adds more than one feature, and splitting it would give PRs that each make sense on their own. Identify the problems from the changes: what each change fixes or adds. The PR description may explain intent, but a broad label covering several changes ("hardening", "cleanup", "robustness", "support for X") does not make them one goal. For each change, ask whether it is needed to solve the same specific problem as the rest. Only report this when the split is clear: each part would be complete and correct if merged alone. Parts may change the same files. If code, tests or documentation in one part depend on the other, the split is not clear. A small change that the main change needs is not a separate concern, and a split whose smallest part is under the split threshold is not reported. Name each concern and list its files in `split`; a file changed by several parts is listed under each.',
   },
   {
     id: 'no-mixed-cleanup',
     severity: 'blocking',
     source: 'builtin',
     description:
-      'The PR mixes cleanup or refactoring with a functional change. Separate the cleanup files or hunks from the functional ones in `split`. When this applies, do not also report `single-concern` for the same split.',
+      'The PR mixes cleanup or refactoring with a functional change. Separate the cleanup files or hunks from the functional ones in `split`; a file with both is listed under each. Cleanup under the split threshold is not reported. When this applies, do not also report `single-concern` for the same split.',
   },
 ]

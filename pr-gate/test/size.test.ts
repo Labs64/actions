@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import { DEFAULT_SIZE_EXCLUDE } from '../src/config.js'
-import { countSize } from '../src/size.js'
+import { countSize, smallestPartLines } from '../src/size.js'
 
 test('counts additions+deletions minus excluded', () =>
   expect(
@@ -24,3 +24,24 @@ test('dotfiles match globs', () =>
     files: 0,
     excludedFiles: 1,
   }))
+
+describe('smallestPartLines', () => {
+  const files = [
+    { path: 'a.ts', additions: 40, deletions: 10 },
+    { path: 'b.ts', additions: 5, deletions: 3 },
+    { path: 'c.md', additions: 2, deletions: 0 },
+    { path: 'yarn.lock', additions: 900, deletions: 0 },
+    { path: 'new.ts', previousPath: 'old.ts', additions: 1, deletions: 1 },
+  ]
+  const lines = (split: { files: string[] }[]) => smallestPartLines(split, files, DEFAULT_SIZE_EXCLUDE)
+
+  it('returns the changed lines of the smallest part', () =>
+    expect(lines([{ files: ['a.ts'] }, { files: ['b.ts', 'c.md'] }])).toBe(10))
+  it('counts a file listed under several parts in each', () =>
+    expect(lines([{ files: ['a.ts'] }, { files: ['a.ts', 'b.ts'] }])).toBe(50))
+  it('does not count size-excluded files', () => expect(lines([{ files: ['a.ts'] }, { files: ['yarn.lock'] }])).toBe(0))
+  it('matches a renamed file by its previous path', () => expect(lines([{ files: ['a.ts'] }, { files: ['old.ts'] }])).toBe(2))
+  it('cannot measure a split with fewer than two parts', () => expect(lines([{ files: ['a.ts'] }])).toBeUndefined())
+  it('cannot measure a part that names no file of the pull request', () =>
+    expect(lines([{ files: ['a.ts'] }, { files: ['missing.ts'] }])).toBeUndefined())
+})

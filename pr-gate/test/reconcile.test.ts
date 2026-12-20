@@ -389,3 +389,43 @@ describe('reconcile limit with inactive rules', () => {
     expect(state.overflow ?? 0).toBe(0)
   })
 })
+
+describe('reconcile split threshold', () => {
+  const sizes: Record<string, number> = { 'a.ts': 100, 'b.ts': 12, 'c.ts': 40 }
+  const split = {
+    smallestPart: (parts: { files: string[] }[]) => Math.min(...parts.map((p) => p.files.reduce((n, f) => n + (sizes[f] ?? 0), 0))),
+    minLines: 30,
+  }
+  const parts = (small: string) => [
+    { concern: 'Main', files: ['a.ts'] },
+    { concern: 'Side', files: [small] },
+  ]
+  const out = (small: string, rule = 'single-concern'): AgentOutput => ({
+    previous: [],
+    findings: [{ rule, title: 'T', explanation: 'E', anchor: 'a.ts', split: parts(small) }],
+  })
+
+  it('marks a new split finding whose smallest part is under the threshold, so it does not block', () => {
+    const { state } = reconcile(emptyState(), out('b.ts'), { ...ctx, split })
+    expect(state.findings[0]!.smallSplit).toBe(12)
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
+  })
+
+  it('leaves a split at or over the threshold blocking', () => {
+    const { state } = reconcile(emptyState(), out('c.ts', 'no-mixed-cleanup'), { ...ctx, split })
+    expect(state.findings[0]!.smallSplit).toBeUndefined()
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it('re-measures open findings, so a part that grew blocks again', () => {
+    const s = stateWith(finding({ split: parts('c.ts'), smallSplit: 12 }))
+    const { state } = reconcile(s, { previous: [], findings: [] }, { ...ctx, split })
+    expect(state.findings[0]!.smallSplit).toBeUndefined()
+  })
+
+  it('does not mark findings of other rules or without a measurable split', () => {
+    const s = stateWith(finding({ id: 'F1', rule: 'pr-size', split: parts('b.ts') }), finding({ id: 'F2' }))
+    const { state } = reconcile(s, { previous: [], findings: [] }, { ...ctx, split })
+    expect(state.findings.map((f) => f.smallSplit)).toEqual([undefined, undefined])
+  })
+})

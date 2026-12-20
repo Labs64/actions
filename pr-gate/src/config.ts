@@ -97,6 +97,7 @@ export function readConfig(env: Env): Config {
     rulesFile: input(env, 'rules-file') ?? '.github/pr-gate-rules.md',
     sizeLimit: positiveInt(env, 'size-limit', 400),
     sizeExclude: sizeExclude === undefined ? [...DEFAULT_SIZE_EXCLUDE] : lines(sizeExclude),
+    splitMinLines: positiveInt(env, 'split-min-lines', 30),
     timeoutMinutes: positiveInt(env, 'timeout-minutes', 10, 360),
     onError: oneOf(env, 'on-error', ['pass', 'fail'], 'pass'),
     overridePermission: oneOf(env, 'override-permission', ['write', 'maintain', 'admin'], 'write'),

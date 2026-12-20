@@ -1,6 +1,6 @@
 import type { AgentOutput, NewFinding, PreviousVerdict } from './agent/output.js'
 import type { Rule } from './rules/builtin.js'
-import { type Finding, type HistoryEntry, MAX_OPEN_FINDINGS, type State } from './state.js'
+import { type Finding, type HistoryEntry, MAX_OPEN_FINDINGS, SPLIT_RULES, type State } from './state.js'
 
 export type ThreadAction =
   | { kind: 'open'; id: string }
@@ -15,6 +15,8 @@ export interface ReconcileContext {
   sizeOverLimit: boolean
   size: { lines: number; limit: number }
   now: string
+  /** Measures split findings against the threshold; without it no split is downgraded. */
+  split?: { smallestPart: (split: { files: string[] }[]) => number | undefined; minLines: number }
 }
 
 function pathOf(f: Pick<Finding, 'location' | 'anchor'>): string | undefined {
@@ -132,6 +134,16 @@ export function reconcile(
       if (n.split !== undefined) f.split = n.split.map((p) => ({ concern: p.concern, files: [...p.files] }))
       findings.push(f)
       actions.push({ kind: 'open', id: f.id })
+    }
+  }
+
+  // Re-measured on every review, so a part that grows past the threshold blocks again.
+  if (ctx.split !== undefined) {
+    for (const f of findings) {
+      if (f.status !== 'open' || !SPLIT_RULES.has(f.rule)) continue
+      const lines = f.split === undefined ? undefined : ctx.split.smallestPart(f.split)
+      if (lines !== undefined && lines < ctx.split.minLines) f.smallSplit = lines
+      else delete f.smallSplit
     }
   }
 

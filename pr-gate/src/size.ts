@@ -15,6 +15,24 @@ export function sizeExcluder(exclude: string[]): (file: PrFile) => boolean {
   return (file) => matches(file.path) || (file.previousPath !== undefined && matches(file.previousPath))
 }
 
+/**
+ * Changed lines of the smallest part of a split, counted like the PR size; a file listed under
+ * several parts counts fully in each. Undefined when there are fewer than two parts or a part names
+ * no file of the pull request, because such a split cannot be measured.
+ */
+export function smallestPartLines(split: { files: string[] }[], files: PrFile[], exclude: string[]): number | undefined {
+  if (split.length < 2) return undefined
+  const isExcluded = sizeExcluder(exclude)
+  let smallest: number | undefined
+  for (const part of split) {
+    const own = files.filter((f) => part.files.includes(f.path) || (f.previousPath !== undefined && part.files.includes(f.previousPath)))
+    if (own.length === 0) return undefined
+    const lines = own.reduce((n, f) => (isExcluded(f) ? n : n + f.additions + f.deletions), 0)
+    if (smallest === undefined || lines < smallest) smallest = lines
+  }
+  return smallest
+}
+
 export function countSize(
   files: PrFile[],
   exclude: string[],
