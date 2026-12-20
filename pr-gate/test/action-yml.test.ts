@@ -17,7 +17,7 @@ const action = parse(readFileSync(new URL('../action.yml', import.meta.url), 'ut
 
 const EXPECTED_INPUTS = [
   'openrouter-api-key', 'model', 'github-token', 'rules', 'rules-file',
-  'size-limit', 'size-exclude', 'split-min-lines', 'timeout-minutes', 'on-error', 'override-permission',
+  'size-limit', 'size-exclude', 'split-min-lines', 'timeout-minutes', 'on-error', 'override-permission', 'path',
 ]
 
 describe('action.yml', () => {

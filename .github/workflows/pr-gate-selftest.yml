@@ -29,13 +29,18 @@ jobs:
       group: pr-gate-selftest-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
     steps:
+      # Checks out like the reusable workflow, see pr-gate.yml.
       - uses: actions/checkout@v7
         with:
+          path: .pr-gate/repo
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
           # Keeps the GITHUB_TOKEN out of .git/config, where the read-only agent could read it.
           persist-credentials: false
       - name: Build the action image from this checkout
         run: |
-          sed -i 's|^\(\s*image:\s*\).*|\1Dockerfile|' pr-gate/action.yml
-          grep -qE '^\s*image:\s*Dockerfile$' pr-gate/action.yml
+          sed -i 's|^\(\s*image:\s*\).*|\1Dockerfile|' .pr-gate/repo/pr-gate/action.yml
+          grep -qE '^\s*image:\s*Dockerfile$' .pr-gate/repo/pr-gate/action.yml
       # The default free model needs no key.
-      - uses: ./pr-gate
+      - uses: ./.pr-gate/repo/pr-gate
+        with:
+          path: .pr-gate/repo

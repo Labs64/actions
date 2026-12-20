@@ -9,7 +9,7 @@ export async function loadRules(
   notices: string[],
 ): Promise<Rule[]> {
   const { config } = deps
-  const text = await deps.readFile(join(config.workspace, config.rulesFile))
+  const text = await deps.readFile(join(config.repoDir, config.rulesFile))
   const repo = text === null ? { rules: [], warnings: [] } : parseRulesFile(text)
   const resolved = resolveRules(BUILTIN_RULES, repo.rules, config.ruleSettings)
   notices.push(...repo.warnings, ...resolved.warnings)

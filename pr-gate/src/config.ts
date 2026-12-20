@@ -1,3 +1,4 @@
+import { resolve, sep } from 'node:path'
 import type { Config, RuleSetting } from './types.js'
 
 export class ConfigError extends Error {
@@ -77,6 +78,17 @@ function model(env: Env): string {
   return value
 }
 
+/** Like actions/checkout, a `path` that leaves the workspace is refused. */
+function repoDir(env: Env): string {
+  const workspace = resolve(env.GITHUB_WORKSPACE || '/github/workspace')
+  const path = input(env, 'path') ?? ''
+  const dir = resolve(workspace, path)
+  if (dir !== workspace && !dir.startsWith(workspace + sep)) {
+    throw new ConfigError(`Invalid path: "${path}" (must be inside the workspace)`)
+  }
+  return dir
+}
+
 export function readConfig(env: Env): Config {
   const modelId = model(env)
   const openrouterApiKey = input(env, 'openrouter-api-key')
@@ -101,6 +113,6 @@ export function readConfig(env: Env): Config {
     timeoutMinutes: positiveInt(env, 'timeout-minutes', 10, 360),
     onError: oneOf(env, 'on-error', ['pass', 'fail'], 'pass'),
     overridePermission: oneOf(env, 'override-permission', ['write', 'maintain', 'admin'], 'write'),
-    workspace: env.GITHUB_WORKSPACE || '/github/workspace',
+    repoDir: repoDir(env),
   }
 }

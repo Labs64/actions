@@ -105,6 +105,7 @@ future rules that point at specific lines.
 | `timeout-minutes` | `10` (my call) | Hard cap on the agent run. |
 | `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the PR. |
 | `override-permission` | `write` | Minimum repo permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
+| `path` | empty (the workspace) | Folder of the PR checkout, relative to the workspace; the agent works there and `rules-file` is read from it. A path outside the workspace is a configuration error. |
 
 Example:
 
@@ -143,9 +144,10 @@ shadowing).
 3. **Collect**: the action fetches PR metadata (title, description, commits) and
    the diff, computes size numbers with exclusions applied, and loads the active
    rules (built-in after overrides, plus the repo file).
-4. **Investigate**: OpenCode runs non-interactively in the checked-out workspace
+4. **Investigate**: OpenCode runs non-interactively in the checkout of the PR's
+   head commit (the folder given by the `path` input, by default the workspace)
    with a prompt containing the rules, PR metadata, size numbers and the diff. It
-   may read and search files in the workspace; it may not edit files, run shell
+   may read and search files in that checkout; it may not edit files, run shell
    commands that change state, or use the network beyond the model provider. It must
    return JSON matching the findings schema.
 
@@ -361,7 +363,9 @@ jobs:
       || (github.event_name != 'pull_request' && startsWith(github.event.comment.body, '/pr-gate'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: Labs64/actions/pr-gate@v1
         with:
           openrouter-api-key: ${{ secrets.PR_GATE_OPENROUTER_API_KEY }}
@@ -413,6 +417,16 @@ Repositories do not use the action directly by default; they call a reusable
 workflow, `Labs64/actions/.github/workflows/pr-gate.yml` (`on: workflow_call`),
 which holds the job: event filter, concurrency, checkout and the action step.
 
+- The checkout goes into `.pr-gate/repo`, a folder of the workspace that no
+  other job uses, and the action gets it as `path`. On a self-hosted runner the
+  jobs of a repository share one workspace, and a container job running as root
+  can leave files there that a checkout on the host cannot remove
+  (actions/runner#434). A folder of its own keeps the gate independent of other
+  jobs without changing them.
+- `pull_request` runs check out the PR's head commit, not the merge commit that
+  `actions/checkout` picks by default, so the files the agent reads match the
+  lines its findings point at. Comment runs keep the event's default ref.
+
 - The default model is a free OpenCode model and needs no key. For
   `openrouter/` models, the OpenRouter key is an org-level secret named
   `PR_GATE_OPENROUTER_API_KEY` (action-prefixed), made available to all org repositories. Callers pass it
@@ -421,8 +435,8 @@ which holds the job: event filter, concurrency, checkout and the action step.
   an action, so this is the closest to zero configuration.
 - The workflow also declares the secret under `workflow_call.secrets`
   (optional), so a repository can pass a different key explicitly.
-- Every action input except the key and token is mirrored as a
-  `workflow_call` input with an empty default (empty = the action's default),
+- Every action input except the key, the token and `path` (set by the
+  workflow) is mirrored as a `workflow_call` input with an empty default (empty = the action's default),
   plus `runs-on` (default `ubuntu-latest`; a JSON array of labels is accepted
   for self-hosted runners).
 - Triggers and permissions stay in the caller: a called workflow cannot grant
@@ -455,7 +469,7 @@ comment triggers work there is unverified.
 ## Left to the builder
 
 - Prompt wording, and how the diff is truncated for very large PRs (the agent can
-  still read files from the workspace).
+  still read files from the checkout).
 - Exact OpenCode configuration for read-only permissions and model selection.
 - Test strategy: unit tests for config parsing, size counting and comment
   rendering; a fixture-based end-to-end run against a test repository.

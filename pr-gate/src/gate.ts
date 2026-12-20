@@ -134,7 +134,7 @@ async function review(
   const text = await deps.runAgent(prompt, {
     model: config.model,
     apiKey: config.openrouterApiKey,
-    cwd: config.workspace,
+    cwd: config.repoDir,
     timeoutMs: config.timeoutMinutes * 60_000,
   })
   // The agent could read a secret from somewhere and echo it; nothing it says may carry one.
