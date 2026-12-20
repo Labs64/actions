@@ -369,6 +369,10 @@ jobs:
 
 ## Security
 
+- OpenCode keeps a database under `HOME` that holds the prompt, PR content
+  included. The default `HOME` of a container action, `/github/home`, is a
+  host folder the runner user cannot clean after a root process wrote to it,
+  so the agent gets a private `HOME` in the container, removed after each run.
 - The agent reads untrusted PR content, so it gets read-only tools only, no
   `GITHUB_TOKEN`, and in its environment only the OpenRouter key, and that
   only for `openrouter/` models. The action's own

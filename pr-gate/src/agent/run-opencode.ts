@@ -1,4 +1,7 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { redactSecrets } from '../redact.js'
 import { extractFinalText, extractRunError } from './output.js'
@@ -15,7 +18,7 @@ export function agentEnv(env: Record<string, string | undefined>): Record<string
   const out: Record<string, string> = {}
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) continue
-    if (name === 'PATH' || name === 'HOME' || name.startsWith('OPENCODE_')) out[name] = value
+    if (name === 'PATH' || name.startsWith('OPENCODE_')) out[name] = value
   }
   out.OPENCODE_DISABLE_PROJECT_CONFIG = '1'
   return out
@@ -35,10 +38,20 @@ function stderrTail(collected: string, apiKey: string | undefined): string {
   return masked.slice(-STDERR_TAIL).replace(/\u0000+/g, '***').trim()
 }
 
-export function runAgent(
-  prompt: string,
-  opts: { model: string; apiKey: string | undefined; cwd: string; timeoutMs: number },
-): Promise<string> {
+type AgentOptions = { model: string; apiKey: string | undefined; cwd: string; timeoutMs: number }
+
+export async function runAgent(prompt: string, opts: AgentOptions): Promise<string> {
+  // OpenCode keeps a database under HOME that holds the prompt, PR content included. In a container
+  // action HOME is /github/home, a host folder the runner user cannot clean once root wrote to it.
+  const home = await mkdtemp(join(tmpdir(), 'pr-gate-home-'))
+  try {
+    return await spawnAgent(prompt, opts, home)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+function spawnAgent(prompt: string, opts: AgentOptions, home: string): Promise<string> {
   const keyLength = opts.apiKey?.length ?? 0
   // OpenCode or the provider may echo the key in an error; it must not reach logs or the summary.
   const redact = (text: string): string => redactSecrets(text, [opts.apiKey])
@@ -47,7 +60,7 @@ export function runAgent(
     try {
       // The prompt goes on stdin: as an argument it can exceed Linux's 128 KiB per-argument limit.
       // The model id is `<provider>/<model>`, as OpenCode expects; only OpenRouter models get the key.
-      const env = agentEnv(process.env)
+      const env: Record<string, string> = { ...agentEnv(process.env), HOME: home }
       if (opts.apiKey && opts.model.startsWith('openrouter/')) env.OPENROUTER_API_KEY = opts.apiKey
       child = spawn('opencode', ['run', '--format', 'json', '--model', opts.model], {
         cwd: opts.cwd,
