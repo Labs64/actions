@@ -118,6 +118,7 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 | `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repository. A missing file is not an error. |
 | `size-limit` | `400` | Changed-line threshold for the `pr-size` rule. |
 | `size-exclude` | empty (built-in list) | Newline-separated globs excluded from the size count. Empty means: `**/package-lock.json`, `**/yarn.lock`, `**/pnpm-lock.yaml`, `**/composer.lock`, `**/Gemfile.lock`, `**/Cargo.lock`, `**/poetry.lock`, `**/go.sum`, `**/generated/**`, `vendor/**`, `dist/**`. |
+| `split-min-lines` | `30` | Changed lines the smallest part of a proposed split needs before `single-concern` or `no-mixed-cleanup` blocks. Counted like `size-limit`, tests and docs included. |
 | `timeout-minutes` | `10` | Hard cap on the agent run, in minutes. |
 | `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the pull request. |
 | `override-permission` | `write` | Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
@@ -147,8 +148,10 @@ Other providers are rejected with a `ConfigError`.
 | ID | Default | Catches |
 |----|---------|---------|
 | `pr-size` | blocking | PR too big to review well. Changed lines are counted outside `size-exclude`; over `size-limit` the agent decides whether the size is real or mechanical (then advisory). |
-| `single-concern` | blocking | PR covers more than one concern and can clearly be split. |
+| `single-concern` | blocking | PR solves more than one problem and can clearly be split into PRs that each make sense alone. The agent judges the problems from the changes; a broad label in the description does not make them one. |
 | `no-mixed-cleanup` | blocking | Cleanup or refactoring mixed with a functional change. Reported instead of `single-concern` when both apply. |
+
+A split is only worth it when each part is big enough to review on its own. When the smallest part of a `single-concern` or `no-mixed-cleanup` split changes fewer than `split-min-lines` lines (default 30, counted like the PR size), the finding is advisory and the summary says why. A file listed under several parts counts fully in each, so a small cleanup inside a file with a large functional change still blocks. The action measures the split again on every push, so a part that grows past the threshold blocks again.
 
 Set a rule to `off`, `blocking` or `advisory` with the `rules` input.
 

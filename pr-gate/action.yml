@@ -38,6 +38,10 @@ inputs:
       **/Cargo.lock, **/poetry.lock, **/go.sum, **/generated/**, vendor/**, dist/**.
     required: false
     default: ''
+  split-min-lines:
+    description: Changed lines the smallest part of a proposed split needs before `single-concern` or `no-mixed-cleanup` blocks.
+    required: false
+    default: '30'
   timeout-minutes:
     description: Hard cap on the agent run, in minutes.
     required: false
@@ -61,6 +65,7 @@ runs:
     PRGATE_RULES_FILE: ${{ inputs.rules-file }}
     PRGATE_SIZE_LIMIT: ${{ inputs.size-limit }}
     PRGATE_SIZE_EXCLUDE: ${{ inputs.size-exclude }}
+    PRGATE_SPLIT_MIN_LINES: ${{ inputs.split-min-lines }}
     PRGATE_TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
     PRGATE_ON_ERROR: ${{ inputs.on-error }}
     PRGATE_OVERRIDE_PERMISSION: ${{ inputs.override-permission }}

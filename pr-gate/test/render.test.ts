@@ -55,6 +55,16 @@ describe('renderSummary', () => {
     expect(b).not.toContain('Hidden')
   })
 
+  it('says why a small split is only advisory', () => {
+    const split = [
+      { concern: 'Main', files: ['a.ts'] },
+      { concern: 'Side', files: ['b.ts'] },
+    ]
+    const b = renderSummary(state([finding({ split, smallSplit: 12 })]), BUILTIN_RULES, ctx)
+    expect(b).toContain('**Verdict: passed**')
+    expect(b).toContain('  Advisory only: the smallest part changes 12 lines, under `split-min-lines`.')
+  })
+
   it('shows overrides', () => {
     const o = { by: 'user', reason: 'ok', at: 't' }
     const b = renderSummary(state([finding({ override: o })]), BUILTIN_RULES, ctx)

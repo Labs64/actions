@@ -20,6 +20,7 @@ const baseConfig: Config = {
   rulesFile: '.github/pr-gate-rules.md',
   sizeLimit: 400,
   sizeExclude: [],
+  splitMinLines: 30,
   timeoutMinutes: 10,
   onError: 'pass',
   overridePermission: 'write',
@@ -221,6 +222,31 @@ describe('runGate first run', () => {
     expect(result.summary).toContain('**Verdict: blocked**')
     expect(result.verdict).toBe('fail')
     expect(result.summary).toBe(t.upserted())
+  })
+
+  it('does not block on a split whose smallest part is under split-min-lines', async () => {
+    const t = setup({
+      agent: agentText({
+        findings: [
+          {
+            rule: 'single-concern',
+            title: 'Two concerns',
+            explanation: 'Billing and docs',
+            anchor: 'src/a.ts',
+            split: [
+              { concern: 'Billing', files: ['src/a.ts'] },
+              { concern: 'Docs', files: ['src/b.ts'] },
+            ],
+          },
+        ],
+      }),
+    })
+    const result = await t.run()
+
+    expect(t.prompt()).toContain('smallest part changes fewer than 30 lines')
+    expect(t.savedState().findings[0]!.smallSplit).toBe(5)
+    expect(result.summary).toContain('Advisory only: the smallest part changes 5 lines, under `split-min-lines`.')
+    expect(result.verdict).toBe('pass')
   })
 
   it('opens file-level and line-level threads with the first changed file as fallback', async () => {

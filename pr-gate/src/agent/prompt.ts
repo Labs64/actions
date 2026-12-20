@@ -23,6 +23,7 @@ export interface PromptInput {
   maxDiffChars?: number
   /** Files matching `size-exclude`: listed by name, their patches left out. */
   excluded?: (file: PrFile) => boolean
+  splitMinLines?: number
 }
 
 const DEFAULT_MAX_DIFF_CHARS = 200_000
@@ -141,6 +142,12 @@ export function buildPrompt(input: PromptInput): string {
   if (input.rules.some((r) => r.id === 'pr-size')) {
     const { lines, files, limit } = input.size
     sections.push(`## Size\n\n${lines} changed lines in ${files} files; limit ${limit}`)
+  }
+
+  if (input.splitMinLines !== undefined && input.rules.some((r) => r.id === 'single-concern' || r.id === 'no-mixed-cleanup')) {
+    sections.push(
+      `## Split threshold\n\nA split whose smallest part changes fewer than ${input.splitMinLines} lines (added plus deleted, lock and generated files not counted) is not worth separate PRs.`,
+    )
   }
 
   if (input.previous.length > 0) {

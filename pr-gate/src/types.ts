@@ -11,6 +11,7 @@ export interface Config {
   rulesFile: string
   sizeLimit: number
   sizeExclude: string[]
+  splitMinLines: number
   timeoutMinutes: number
   onError: 'pass' | 'fail'
   overridePermission: 'write' | 'maintain' | 'admin'

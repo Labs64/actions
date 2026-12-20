@@ -153,3 +153,16 @@ describe('buildPrompt findings limit', () => {
     )
   })
 })
+
+describe('split threshold', () => {
+  it('states the threshold when a split rule is active', () =>
+    expect(buildPrompt(base({ splitMinLines: 30 }))).toContain(
+      '## Split threshold\n\nA split whose smallest part changes fewer than 30 lines (added plus deleted, lock and generated files not counted) is not worth separate PRs.',
+    ))
+  it('leaves it out without a split rule or a threshold', () => {
+    const noSplit = base({ splitMinLines: 30 })
+    noSplit.rules = noSplit.rules.filter((r) => r.id !== 'single-concern')
+    expect(buildPrompt(noSplit)).not.toContain('## Split threshold')
+    expect(buildPrompt(base())).not.toContain('## Split threshold')
+  })
+})

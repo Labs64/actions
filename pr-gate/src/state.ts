@@ -19,6 +19,8 @@ const FindingSchema = z.object({
   title: z.string(),
   explanation: z.string(),
   mechanical: z.boolean().optional(),
+  /** Changed lines of the smallest split part, set while that is under `split-min-lines`. */
+  smallSplit: z.number().int().nonnegative().optional(),
   location: z.object({ path: z.string(), line: z.number() }).optional(),
   anchor: z.string().optional(),
   split: z.array(z.object({ concern: z.string(), files: z.array(z.string()) })).optional(),
@@ -80,6 +82,7 @@ function leanFixed(f: Finding): Finding {
     history: f.history.slice(-MAX_FIXED_HISTORY),
   }
   if (f.mechanical !== undefined) lean.mechanical = f.mechanical
+  if (f.smallSplit !== undefined) lean.smallSplit = f.smallSplit
   if (f.fixedIn !== undefined) lean.fixedIn = f.fixedIn
   if (f.location !== undefined) lean.location = f.location
   if (f.anchor !== undefined) lean.anchor = f.anchor
@@ -137,11 +140,15 @@ export function ruleOverride(s: State, ruleId: string): Override | undefined {
   return Object.hasOwn(s.ruleOverrides, ruleId) ? s.ruleOverrides[ruleId] : undefined
 }
 
+/** Rules whose findings propose a split; a split with a part under `split-min-lines` does not block. */
+export const SPLIT_RULES: ReadonlySet<string> = new Set(['single-concern', 'no-mixed-cleanup'])
+
 export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity | 'overridden' | 'inactive' {
   const rule = rules.find((r) => r.id === f.rule)
   if (!rule) return 'inactive'
   if (f.override || ruleOverride(s, f.rule)) return 'overridden'
   if (f.mechanical === true && f.rule === 'pr-size') return 'advisory'
+  if (f.smallSplit !== undefined && SPLIT_RULES.has(f.rule)) return 'advisory'
   return rule.severity
 }
 

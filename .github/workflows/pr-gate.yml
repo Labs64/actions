@@ -31,6 +31,10 @@ on:
         description: Newline-separated globs excluded from the size count. Empty means the built-in list.
         type: string
         default: ''
+      split-min-lines:
+        description: Changed lines the smallest part of a proposed split needs before `single-concern` or `no-mixed-cleanup` blocks.
+        type: string
+        default: ''
       timeout-minutes:
         description: Hard cap on the agent run, in minutes.
         type: string
@@ -69,6 +73,7 @@ jobs:
           rules-file: ${{ inputs.rules-file }}
           size-limit: ${{ inputs.size-limit }}
           size-exclude: ${{ inputs.size-exclude }}
+          split-min-lines: ${{ inputs.split-min-lines }}
           timeout-minutes: ${{ inputs.timeout-minutes }}
           on-error: ${{ inputs.on-error }}
           override-permission: ${{ inputs.override-permission }}

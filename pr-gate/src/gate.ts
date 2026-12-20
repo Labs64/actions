@@ -8,7 +8,7 @@ import { neutralize, renderSummary, renderThreadBody } from './render.js'
 import { redactSecrets } from './redact.js'
 import type { Rule } from './rules/builtin.js'
 import { loadRules } from './rules/load.js'
-import { countSize, type PrFile, sizeExcluder } from './size.js'
+import { countSize, type PrFile, sizeExcluder, smallestPartLines } from './size.js'
 import { type Finding, type Override, type State, decodeState, verdict } from './state.js'
 import type { Config, RepoRole } from './types.js'
 
@@ -85,6 +85,10 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
         sizeOverLimit,
         size: { lines: size.lines, limit: config.sizeLimit },
         now: deps.now(),
+        split: {
+          smallestPart: (split) => smallestPartLines(split, files, config.sizeExclude),
+          minLines: config.splitMinLines,
+        },
       })
       state = result.state
       await applyActions(deps, pull.headSha, files[0]?.path, state, result.actions, notices)
@@ -125,6 +129,7 @@ async function review(
     ...(last !== undefined ? { lastReviewedSha: last } : {}),
     sinceLast,
     excluded: sizeExcluder(config.sizeExclude),
+    splitMinLines: config.splitMinLines,
   })
   const text = await deps.runAgent(prompt, {
     model: config.model,
