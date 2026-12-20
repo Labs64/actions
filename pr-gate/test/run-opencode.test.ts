@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentRunError, agentEnv, runAgent } from '../src/agent/run-opencode.js'
 
 describe('agentEnv', () => {
-  it('keeps only PATH, HOME and OPENCODE_* and disables project config', () => {
+  it('keeps only PATH and OPENCODE_* and disables project config', () => {
     const env = agentEnv({
       PATH: '/bin',
       HOME: '/root',
@@ -22,7 +22,6 @@ describe('agentEnv', () => {
     })
     expect(env).toEqual({
       PATH: '/bin',
-      HOME: '/root',
       OPENCODE_CONFIG: '/etc/opencode/opencode.json',
       OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     })
@@ -77,6 +76,25 @@ console.log(JSON.stringify({ type: 'text', part: { text: 'final answer' } }))
     expect(call.env.OPENROUTER_API_KEY).toBe('sk-or-test')
     expect(call.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1')
     expect(call.env.GITHUB_TOKEN).toBeUndefined()
+  })
+
+  it('gives OpenCode a private HOME and removes it afterwards', async () => {
+    await fakeOpencode(`
+const fs = require('node:fs')
+fs.writeFileSync(process.env.HOME + '/session', 'pr content')
+fs.writeFileSync('call.json', JSON.stringify({ home: process.env.HOME }))
+console.log(JSON.stringify({ type: 'text', part: { text: 'ok' } }))
+`)
+    const saved = process.env.HOME
+    process.env.HOME = dir
+    try {
+      expect(await runAgent('p', opts())).toBe('ok')
+    } finally {
+      process.env.HOME = saved
+    }
+    const { home } = JSON.parse(await readFile(join(dir, 'call.json'), 'utf8'))
+    expect(home).not.toBe(dir)
+    await expect(readFile(join(home, 'session'), 'utf8')).rejects.toThrow(/ENOENT/)
   })
 
   it('passes an opencode model unchanged and no OpenRouter key when none is configured', async () => {

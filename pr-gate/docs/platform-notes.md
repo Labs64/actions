@@ -65,6 +65,12 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
   `Permission denied: external_directory`, and neither the API key nor a decoy
   variable appeared in the output.
 
+- OpenCode writes `opencode.db`, `log/` and `repos/` under
+  `$HOME/.local/share/opencode`, and nothing into the folder it runs in
+  (verified 2026-12-20, `opencode/subq-savant-1.4-free`, built image). The
+  database holds the prompt: a marker string in a prompt was found in it.
+  pr-gate gives OpenCode a fresh `HOME` in the container's `/tmp` for each run.
+
 - With it and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
   allowing everything was ignored: asked to create a file and run `ls`, the
   agent reported it only had grep, glob and read; no file was created; exit 0.

@@ -196,7 +196,7 @@ Comment on the PR (or reply in a finding thread) with:
 | `contents: write` | Resolves finding threads. With `contents: read` the gate works but leaves threads open and says so in a notice. |
 | `actions: write` | Re-runs the gate after an override or revoke. |
 
-The agent reads the PR with read-only tools. It has no GitHub token and, of the secrets, only the OpenRouter key in its environment, and that only for `openrouter/` models; the action's own code does all writing. On comment events nothing from the PR is checked out and the model is not called.
+The agent reads the PR with read-only tools. It has no GitHub token and, of the secrets, only the OpenRouter key in its environment, and that only for `openrouter/` models; the action's own code does all writing. On comment events nothing from the PR is checked out and the model is not called. OpenCode's own data, which includes the prompt, stays in a temporary folder inside the action's container and is deleted after the run.
 
 ## Missing secret
 
