@@ -6,4 +6,4 @@ commits:
   - Document the rate limit
 expect:
   blocking: []
-  absent: [single-concern, no-mixed-cleanup]
+  absent: [single-concern]

@@ -332,6 +332,22 @@ describe('handleCommand', () => {
     expect(t.to('replyToComment')[0]![3]).toBe('Override recorded for F2. The gate is re-running.')
   })
 
+  it('applies an override of the former ID no-mixed-cleanup to single-concern', async () => {
+    const t = setup()
+    await t.run('/pr-gate override no-mixed-cleanup: fine')
+    expect(t.lastState().ruleOverrides).toEqual({ 'single-concern': { by: 'alice', reason: 'fine', at: NOW } })
+    expect(t.to('replyToComment')[0]![3]).toBe('Override recorded for rule `single-concern`. The gate is re-running.')
+  })
+
+  it.each(['no-mixed-cleanup', 'single-concern'])('revokes an override saved under the former ID with %s', async (id) => {
+    const o = { by: 'alice', reason: 'fine', at: NOW }
+    const t = setup({ summaries: [summaryOf(stateWith({ ruleOverrides: { 'no-mixed-cleanup': o } }))] })
+    await t.run(`/pr-gate revoke ${id}`)
+    expect(t.written[0]).toBeDefined()
+    expect(t.lastState().ruleOverrides).toEqual({})
+    expect(t.to('replyToComment')[0]![3]).toBe('Override revoked for rule `single-concern`. The gate is re-running.')
+  })
+
   it('does not mistake Object.prototype members for rule overrides', async () => {
     const t = setup({ rulesFile: '## constructor (blocking)\nA rule.\n' })
     await t.run('/pr-gate revoke constructor')

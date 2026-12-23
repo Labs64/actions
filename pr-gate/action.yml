@@ -39,7 +39,7 @@ inputs:
     required: false
     default: ''
   split-min-lines:
-    description: Changed lines the smallest part of a proposed split needs before `single-concern` or `no-mixed-cleanup` blocks.
+    description: Changed lines the smallest part of a proposed split needs before `single-concern` blocks.
     required: false
     default: '30'
   timeout-minutes:

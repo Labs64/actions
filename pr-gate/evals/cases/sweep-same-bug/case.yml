@@ -11,4 +11,4 @@ parts:
   - [src/suppliers/repository.ts, test/suppliers.test.ts]
 expect:
   blocking: []
-  absent: [single-concern, no-mixed-cleanup]
+  absent: [single-concern]

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { currentRuleId } from './rules/alias.js'
 import type { Rule } from './rules/builtin.js'
 import { truncate } from './text.js'
 import type { Severity } from './types.js'
@@ -118,6 +119,17 @@ function rebuilt(body: string, found: boolean, warning: string): { state: State;
   return found || seen ? { state, warning } : { state }
 }
 
+/** Moves findings and rule overrides saved under a former rule ID to the current one. */
+function withCurrentRuleIds(s: State): State {
+  const ruleOverrides: State['ruleOverrides'] = {}
+  for (const [id, override] of Object.entries(s.ruleOverrides)) {
+    const current = currentRuleId(id)
+    // An override saved under the current ID wins.
+    if (current === id || !Object.hasOwn(s.ruleOverrides, current)) ruleOverrides[current] = override
+  }
+  return { ...s, findings: s.findings.map((f) => ({ ...f, rule: currentRuleId(f.rule) })), ruleOverrides }
+}
+
 export function decodeState(commentBody: string | null): { state: State; warning?: string } {
   if (commentBody === null) return { state: emptyState() }
   // Use the last marker: text echoed from the PR could carry a forged one above the real one.
@@ -132,7 +144,7 @@ export function decodeState(commentBody: string | null): { state: State; warning
   }
   try {
     const json: unknown = JSON.parse(Buffer.from(last[1]!, 'base64').toString('utf8'))
-    return { state: StateSchema.parse(json) }
+    return { state: withCurrentRuleIds(StateSchema.parse(json)) }
   } catch {
     return rebuilt(
       commentBody,
@@ -147,15 +159,12 @@ export function ruleOverride(s: State, ruleId: string): Override | undefined {
   return Object.hasOwn(s.ruleOverrides, ruleId) ? s.ruleOverrides[ruleId] : undefined
 }
 
-/** Rules whose findings propose a split; a split with a part under `split-min-lines` does not block. */
-export const SPLIT_RULES: ReadonlySet<string> = new Set(['single-concern', 'no-mixed-cleanup'])
-
 export function effectiveSeverity(f: Finding, rules: Rule[], s: State): Severity | 'overridden' | 'inactive' {
   const rule = rules.find((r) => r.id === f.rule)
   if (!rule) return 'inactive'
   if (f.override || ruleOverride(s, f.rule)) return 'overridden'
   if (f.rule === 'pr-size' && (f.mechanical === true || f.sizeWithoutTestData !== undefined)) return 'advisory'
-  if (f.smallSplit !== undefined && SPLIT_RULES.has(f.rule)) return 'advisory'
+  if (f.rule === 'single-concern' && f.smallSplit !== undefined) return 'advisory'
   return rule.severity
 }
 

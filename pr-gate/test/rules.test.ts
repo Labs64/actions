@@ -4,7 +4,7 @@ import { parseRulesFile } from '../src/rules/repo-file.js'
 import { resolveRules } from '../src/rules/resolve.js'
 
 test('builtin ids and severities', () =>
-  expect(BUILTIN_RULES.map(r => [r.id, r.severity])).toEqual([['pr-size','blocking'],['single-concern','blocking'],['no-mixed-cleanup','blocking']]))
+  expect(BUILTIN_RULES.map(r => [r.id, r.severity])).toEqual([['pr-size','blocking'],['single-concern','blocking']]))
 test('parse rules file', () => {
   const { rules, warnings } = parseRulesFile('intro\n## a-rule (blocking)\nLine 1\nLine 2\n\n## b-rule (advisory)\nText\n## bad heading\nx')
   expect(rules).toEqual([
@@ -27,7 +27,17 @@ test('repo rule shadowing builtin is rejected', () => {
 test('settings apply to builtin and repo rules', () => {
   const r = resolveRules(BUILTIN_RULES, [{ id: 'x', severity: 'blocking', description: 'd', source: 'repo' }],
     new Map([['pr-size', 'off'], ['x', 'advisory']]))
-  expect(r.active.map(a => [a.id, a.severity])).toEqual([['single-concern','blocking'],['no-mixed-cleanup','blocking'],['x','advisory']])
+  expect(r.active.map(a => [a.id, a.severity])).toEqual([['single-concern','blocking'],['x','advisory']])
+})
+test('a setting for the former ID no-mixed-cleanup is ignored with a warning', () => {
+  const r = resolveRules(BUILTIN_RULES, [], new Map([['no-mixed-cleanup', 'off']]))
+  expect(r.active).toEqual(BUILTIN_RULES)
+  expect(r.warnings).toEqual(['Setting for unknown rule "no-mixed-cleanup" was ignored.'])
+})
+test('repo rule with a former built-in ID is rejected', () => {
+  const r = resolveRules(BUILTIN_RULES, [{ id: 'no-mixed-cleanup', severity: 'advisory', description: 'd', source: 'repo' }], new Map())
+  expect(r.active).toEqual(BUILTIN_RULES)
+  expect(r.warnings).toEqual(['Repository rule "no-mixed-cleanup" has a former ID of the built-in rule "single-concern" and was ignored.'])
 })
 test('unknown setting id warns', () =>
   expect(resolveRules(BUILTIN_RULES, [], new Map([['nope', 'off']])).warnings[0]).toMatch(/nope/))

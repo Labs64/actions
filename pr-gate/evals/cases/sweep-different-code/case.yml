@@ -10,4 +10,4 @@ parts:
   - [worker/thumbnails.py, worker/test_thumbnails.py]
 expect:
   blocking: []
-  absent: [single-concern, no-mixed-cleanup]
+  absent: [single-concern]

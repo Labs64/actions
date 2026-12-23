@@ -56,8 +56,8 @@ test('other providers and bare model ids are rejected', () => {
 test('missing github token names input', () =>
   expect(() => readConfig({ PRGATE_OPENROUTER_API_KEY: 'k' })).toThrow(/github-token/))
 test('rules lines', () => {
-  const c = readConfig({ ...base, PRGATE_RULES: 'no-mixed-cleanup: advisory\n pr-size : off \n\n' })
-  expect([...c.ruleSettings]).toEqual([['no-mixed-cleanup', 'advisory'], ['pr-size', 'off']])
+  const c = readConfig({ ...base, PRGATE_RULES: 'single-concern: advisory\n pr-size : off \n\n' })
+  expect([...c.ruleSettings]).toEqual([['single-concern', 'advisory'], ['pr-size', 'off']])
 })
 test('bad rule setting', () => expect(() => readConfig({ ...base, PRGATE_RULES: 'pr-size: maybe' })).toThrow(/rules.*pr-size/))
 test('bad numbers and enums', () => {

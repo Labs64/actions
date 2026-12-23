@@ -72,23 +72,11 @@ describe('reconcile', () => {
     expect(reconcile(emptyState(), out, { ...ctx, sizeOverLimit: false }).state.findings).toEqual([])
   })
 
-  it('drops single-concern when no-mixed-cleanup is in the same output', () => {
-    const out: AgentOutput = {
-      previous: [],
-      findings: [
-        { rule: 'single-concern', title: 'S', explanation: 'E', anchor: 'a' },
-        { rule: 'no-mixed-cleanup', title: 'M', explanation: 'E', anchor: 'a' },
-      ],
-    }
-    const { state, actions } = reconcile(emptyState(), out, ctx)
-    expect(state.findings.map((f) => f.rule)).toEqual(['no-mixed-cleanup'])
-    expect(actions).toEqual([{ kind: 'open', id: 'F1' }])
-  })
-
-  it('drops single-concern when state has an open no-mixed-cleanup finding', () => {
-    const s = stateWith(finding({ rule: 'no-mixed-cleanup' }))
-    const out: AgentOutput = { previous: [], findings: [{ rule: 'single-concern', title: 'S', explanation: 'E', anchor: 'a' }] }
-    expect(reconcile(s, out, ctx).state.findings).toHaveLength(1)
+  it('keeps several single-concern findings, new and previous', () => {
+    const n = (title: string) => ({ rule: 'single-concern', title, explanation: 'E', anchor: 'a' })
+    const out: AgentOutput = { previous: [], findings: [n('Cleanup'), n('Features')] }
+    expect(reconcile(emptyState(), out, ctx).state.findings.map((f) => f.title)).toEqual(['Cleanup', 'Features'])
+    expect(reconcile(stateWith(finding()), out, ctx).state.findings).toHaveLength(3)
   })
 
   it('previous open: no action, no history', () => {
@@ -287,20 +275,6 @@ describe('reconcile', () => {
     expect(actions).toEqual([{ kind: 'reply', id: 'F1', text: 'Updated in abcdef1: one' }])
   })
 
-  it('keeps single-concern when no-mixed-cleanup is inactive and dropped', () => {
-    const out: AgentOutput = {
-      previous: [],
-      findings: [
-        { rule: 'single-concern', title: 'S', explanation: 'E', anchor: 'a' },
-        { rule: 'no-mixed-cleanup', title: 'M', explanation: 'E', anchor: 'a' },
-      ],
-    }
-    const rules = BUILTIN_RULES.filter((r) => r.id !== 'no-mixed-cleanup')
-    const { state, actions } = reconcile(emptyState(), out, { ...ctx, rules })
-    expect(state.findings.map((f) => f.rule)).toEqual(['single-concern'])
-    expect(actions).toEqual([{ kind: 'open', id: 'F1' }])
-  })
-
   it('clears the override of a finding the agent reports fixed', () => {
     const o = { by: 'lead', reason: 'ok', at: 't' }
     const out: AgentOutput = { previous: [{ id: 'F1', status: 'fixed', note: 'gone' }], findings: [] }
@@ -400,9 +374,9 @@ describe('reconcile split threshold', () => {
     { concern: 'Main', files: ['a.ts'] },
     { concern: 'Side', files: [small] },
   ]
-  const out = (small: string, rule = 'single-concern'): AgentOutput => ({
+  const out = (small: string): AgentOutput => ({
     previous: [],
-    findings: [{ rule, title: 'T', explanation: 'E', anchor: 'a.ts', split: parts(small) }],
+    findings: [{ rule: 'single-concern', title: 'T', explanation: 'E', anchor: 'a.ts', split: parts(small) }],
   })
 
   it('marks a new split finding whose smallest part is under the threshold, so it does not block', () => {
@@ -412,7 +386,7 @@ describe('reconcile split threshold', () => {
   })
 
   it('leaves a split at or over the threshold blocking', () => {
-    const { state } = reconcile(emptyState(), out('c.ts', 'no-mixed-cleanup'), { ...ctx, split })
+    const { state } = reconcile(emptyState(), out('c.ts'), { ...ctx, split })
     expect(state.findings[0]!.smallSplit).toBeUndefined()
     expect(verdict(state, BUILTIN_RULES)).toBe('fail')
   })

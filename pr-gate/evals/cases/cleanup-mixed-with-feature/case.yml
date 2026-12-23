@@ -1,4 +1,4 @@
-why: A refactoring that the feature does not need is reported as mixed cleanup.
+why: A refactoring that the feature does not need is a concern of its own.
 title: Add vouchers to orders
 body: |
   Orders can have a percent or amount voucher.
@@ -10,4 +10,4 @@ parts:
   - [src/mail/templates.ts]
   - [src/orders/total.ts, test/total.test.ts]
 expect:
-  blocking: [no-mixed-cleanup]
+  blocking: [single-concern]

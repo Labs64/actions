@@ -8,4 +8,4 @@ commits:
 sizeLimit: 40
 expect:
   blocking: [pr-size]
-  absent: [single-concern, no-mixed-cleanup]
+  absent: [single-concern]
