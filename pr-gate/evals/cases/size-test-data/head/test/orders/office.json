@@ -1,0 +1,35 @@
+{
+  "number": "O-2037",
+  "lines": [
+    {
+      "sku": "pen-blue",
+      "quantity": 50,
+      "price": 0.4
+    },
+    {
+      "sku": "paper-a4",
+      "quantity": 20,
+      "price": 4.2
+    },
+    {
+      "sku": "stapler",
+      "quantity": 3,
+      "price": 11.9
+    },
+    {
+      "sku": "folder-red",
+      "quantity": 25,
+      "price": 0.85
+    },
+    {
+      "sku": "lamp-desk",
+      "quantity": 2,
+      "price": 46
+    },
+    {
+      "sku": "chair-mat",
+      "quantity": 1,
+      "price": 38.25
+    }
+  ]
+}

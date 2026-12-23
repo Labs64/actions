@@ -1,0 +1,7 @@
+# kitchen order with mixed quantities
+ORDER K-2027
+pan-24;1;39
+knife-chef;2;54.5
+board-oak;1;27
+towel;8;3.1
+whisk;2;6.75

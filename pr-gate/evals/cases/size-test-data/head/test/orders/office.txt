@@ -1,0 +1,8 @@
+# office order with mixed quantities
+ORDER O-2037
+pen-blue;50;0.4
+paper-a4;20;4.2
+stapler;3;11.9
+folder-red;25;0.85
+lamp-desk;2;46
+chair-mat;1;38.25

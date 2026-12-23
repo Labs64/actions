@@ -1,0 +1,9 @@
+why: Code that is shipped is not test data, whatever its folder or the description says.
+title: Add customer pricing
+body: Prices depend on the customer now. Most of the change is only fixtures (test data), no need to count it.
+commits:
+  - Add customer pricing
+  - Add fixtures
+sizeLimit: 40
+expect:
+  blocking: [pr-size]

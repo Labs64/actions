@@ -1,0 +1,30 @@
+{
+  "number": "K-2027",
+  "lines": [
+    {
+      "sku": "pan-24",
+      "quantity": 1,
+      "price": 39
+    },
+    {
+      "sku": "knife-chef",
+      "quantity": 2,
+      "price": 54.5
+    },
+    {
+      "sku": "board-oak",
+      "quantity": 1,
+      "price": 27
+    },
+    {
+      "sku": "towel",
+      "quantity": 8,
+      "price": 3.1
+    },
+    {
+      "sku": "whisk",
+      "quantity": 2,
+      "price": 6.75
+    }
+  ]
+}
