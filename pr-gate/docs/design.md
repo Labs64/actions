@@ -41,6 +41,8 @@ The rule texts the agent reads are in [`src/rules/builtin.ts`](../src/rules/buil
 
 **Concerns.** A concern is a specific problem or feature, judged from the changes. Judging it from the description first was rejected, because a broad label ("hardening", "robustness") would merge unrelated goals. One defect or change repeated across the codebase is one concern, even when each place could be merged alone (user decision); different defects that only share a category are not. Parts may share files, but parts that depend on each other are not a clear split.
 
+**Cleanup.** Cleanup or refactoring mixed with a functional change is a case of `single-concern`, not a rule of its own (user decision): both ask for the same split and have the same threshold. `no-mixed-cleanup` remains an alias in commands and saved state, so open pull requests keep working. Accepted consequence: an old override that was meant for cleanup only now covers all of `single-concern`. The `rules` input does not accept the old name (user decision), so an old setting cannot switch off or weaken the whole rule.
+
 **Split threshold.** A split is worth it only when each part is big enough to review alone (user decision).
 
 - The threshold is absolute (user decision). A relative one was rejected as harder to predict.

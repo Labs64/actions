@@ -1,6 +1,7 @@
 import type { Logger } from '../gate.js'
 import type { GitHubPort } from '../github/port.js'
 import { neutralize, renderSummary } from '../render.js'
+import { currentRuleId } from '../rules/alias.js'
 import { loadRules } from '../rules/load.js'
 import { decodeState, type Finding, ruleOverride, type State } from '../state.js'
 import type { Config } from '../types.js'
@@ -136,7 +137,10 @@ async function readState(deps: CommandDeps, n: number): Promise<State> {
 }
 
 function resolveTarget(command: Valid, payload: CommentPayload, state: State): Target | string {
-  if (command.target) return command.target
+  if (command.target) {
+    const { type, id } = command.target
+    return type === 'rule' ? { type, id: currentRuleId(id) } : command.target
+  }
   if (payload.inReplyTo !== undefined) {
     const f = state.findings.find((x) => x.thread?.commentId === payload.inReplyTo)
     return f ? { type: 'finding', id: f.id } : 'This thread is not a pr-gate finding; name a target.'

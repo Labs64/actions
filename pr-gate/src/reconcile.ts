@@ -1,6 +1,6 @@
 import type { AgentOutput, NewFinding, PreviousVerdict } from './agent/output.js'
 import type { Rule } from './rules/builtin.js'
-import { type Finding, type HistoryEntry, MAX_OPEN_FINDINGS, SPLIT_RULES, type State } from './state.js'
+import { type Finding, type HistoryEntry, MAX_OPEN_FINDINGS, type State } from './state.js'
 
 export type ThreadAction =
   | { kind: 'open'; id: string }
@@ -107,13 +107,9 @@ export function reconcile(
     }
 
     const activeRules = new Set(ctx.rules.map((r) => r.id))
-    const mixedCleanup =
-      out.findings.some((n) => n.rule === 'no-mixed-cleanup' && activeRules.has(n.rule)) ||
-      s.findings.some((f) => f.rule === 'no-mixed-cleanup' && f.status === 'open')
     const keep = (n: NewFinding): boolean => {
       if (!activeRules.has(n.rule)) return false
       if (n.rule === 'pr-size' && !ctx.sizeOverLimit) return false
-      if (n.rule === 'single-concern' && mixedCleanup) return false
       return true
     }
     let open = findings.filter((f) => f.status === 'open' && activeRules.has(f.rule)).length
@@ -144,7 +140,7 @@ export function reconcile(
   // Re-measured on every review, so a part that grows past the threshold blocks again.
   if (ctx.split !== undefined) {
     for (const f of findings) {
-      if (f.status !== 'open' || !SPLIT_RULES.has(f.rule)) continue
+      if (f.status !== 'open' || f.rule !== 'single-concern') continue
       const lines = f.split === undefined ? undefined : ctx.split.smallestPart(f.split)
       if (lines !== undefined && lines < ctx.split.minLines) f.smallSplit = lines
       else delete f.smallSplit

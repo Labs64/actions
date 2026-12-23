@@ -323,9 +323,9 @@ describe('runGate same head SHA', () => {
     nextId: 3,
     findings: [
       finding('F1', { override: { by: 'lead', reason: 'Agreed', at: NOW } }),
-      finding('F2', { rule: 'no-mixed-cleanup' }),
+      finding('F2', { rule: 'single-concern' }),
     ],
-    ruleOverrides: { 'no-mixed-cleanup': { by: 'lead', reason: 'Fine here', at: NOW } },
+    ruleOverrides: { 'single-concern': { by: 'lead', reason: 'Fine here', at: NOW } },
   })
 
   it('does not call the agent and applies the overrides in state', async () => {
@@ -359,7 +359,7 @@ describe('runGate follow-up run', () => {
   const previous = stateWith({
     lastReviewedSha: LAST,
     nextId: 3,
-    findings: [finding('F1', { thread: thread(10) }), finding('F2', { rule: 'no-mixed-cleanup' })],
+    findings: [finding('F1', { thread: thread(10) }), finding('F2', { rule: 'single-concern' })],
   })
 
   it('compares since the last review and passes replies with canOverride', async () => {
@@ -435,7 +435,7 @@ describe('runGate follow-up run', () => {
       nextId: 2,
       findings: [
         finding('F1', {
-          rule: 'no-mixed-cleanup',
+          rule: 'single-concern',
           anchor: undefined,
           location: { path: 'src/a.ts', line: 3 },
           thread: { commentId: 10, nodeId: 'T10', path: 'src/a.ts', level: 'line' },
@@ -591,7 +591,6 @@ describe('runGate model need', () => {
         ruleSettings: new Map([
           ['pr-size', 'off'],
           ['single-concern', 'off'],
-          ['no-mixed-cleanup', 'off'],
         ]),
       },
     })
@@ -603,7 +602,7 @@ describe('runGate model need', () => {
 
   it('does not call the agent when only pr-size is on and the PR is under the limit, and auto-fixes it', async () => {
     const t = setup({
-      config: { ruleSettings: new Map([['single-concern', 'off'], ['no-mixed-cleanup', 'off']]) },
+      config: { ruleSettings: new Map([['single-concern', 'off']]) },
       summaries: [
         encodeState(
           stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1', { rule: 'pr-size', thread: thread(10) })] }),
@@ -629,7 +628,7 @@ describe('runGate model need', () => {
 
   it('calls the agent for pr-size alone when the PR is over the limit', async () => {
     const t = setup({
-      config: { sizeLimit: 10, ruleSettings: new Map([['single-concern', 'off'], ['no-mixed-cleanup', 'off']]) },
+      config: { sizeLimit: 10, ruleSettings: new Map([['single-concern', 'off']]) },
     })
     await t.run()
     expect(t.prompt()).toContain('17 changed lines in 2 files; limit 10')
@@ -788,11 +787,36 @@ describe('runGate overrides across fix and reopen', () => {
 
   it('keeps an override a command added during the run', async () => {
     const before = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1')], ruleOverrides: {} })
-    const during = { ...before, findings: [finding('F1', { override: o })], ruleOverrides: { 'no-mixed-cleanup': o } }
+    const during = { ...before, findings: [finding('F1', { override: o })], ruleOverrides: { 'single-concern': o } }
     const t = setup({ summaries: [encodeState(before), encodeState(during)] })
     await t.run()
     expect(t.savedState().findings[0]!.override).toEqual(o)
-    expect(t.savedState().ruleOverrides).toEqual({ 'no-mixed-cleanup': o })
+    expect(t.savedState().ruleOverrides).toEqual({ 'single-concern': o })
+  })
+
+  it('reads a state with the former ID no-mixed-cleanup, reviews it and saves it under single-concern', async () => {
+    const old = stateWith({
+      lastReviewedSha: LAST,
+      nextId: 2,
+      findings: [finding('F1', { rule: 'no-mixed-cleanup', thread: thread(10) })],
+      ruleOverrides: { 'no-mixed-cleanup': o },
+    })
+    const t = setup({
+      summaries: [encodeState(old)],
+      agent: agentText({ previous: [{ id: 'F1', status: 'open', note: '' }] }),
+    })
+    expect((await t.run()).verdict).toBe('pass')
+    expect(t.prompt()).not.toContain('no-mixed-cleanup')
+    expect(t.savedState().findings).toMatchObject([{ id: 'F1', rule: 'single-concern', status: 'open', thread: thread(10) }])
+    expect(t.upserted()).toContain('`single-concern`')
+    expect(t.savedState().ruleOverrides).toEqual({ 'single-concern': o })
+  })
+
+  it('keeps a revoke of an override that was saved under the former ID', async () => {
+    const before = stateWith({ lastReviewedSha: LAST, nextId: 2, findings: [finding('F1')], ruleOverrides: { 'no-mixed-cleanup': o } })
+    const t = setup({ summaries: [encodeState(before), encodeState({ ...before, ruleOverrides: {} })] })
+    expect((await t.run()).verdict).toBe('fail')
+    expect(t.savedState().ruleOverrides).toEqual({})
   })
 
   it('keeps a revoke a command made during the run', async () => {
@@ -800,7 +824,7 @@ describe('runGate overrides across fix and reopen', () => {
       lastReviewedSha: LAST,
       nextId: 2,
       findings: [finding('F1', { override: o })],
-      ruleOverrides: { 'no-mixed-cleanup': o },
+      ruleOverrides: { 'single-concern': o },
     })
     const during = { ...before, findings: [finding('F1')], ruleOverrides: {} }
     const t = setup({ summaries: [encodeState(before), encodeState(during)] })

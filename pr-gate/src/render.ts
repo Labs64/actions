@@ -8,7 +8,6 @@ import {
   encodeState,
   SHORT_EXPLANATION,
   ruleOverride,
-  SPLIT_RULES,
   unresolvedCount,
   verdict,
 } from './state.js'
@@ -68,7 +67,7 @@ function findingBlock(f: Finding, s: State, url: string | undefined, kind: 'bloc
     if (kind === 'advisory' && f.rule === 'pr-size' && f.sizeWithoutTestData !== undefined) {
       lines.push(`  Advisory only: ${f.sizeWithoutTestData} changed lines without test data, within \`size-limit\`.`)
     }
-    if (kind === 'advisory' && f.smallSplit !== undefined && SPLIT_RULES.has(f.rule)) {
+    if (kind === 'advisory' && f.rule === 'single-concern' && f.smallSplit !== undefined) {
       lines.push(`  Advisory only: the smallest part changes ${f.smallSplit} lines, under \`split-min-lines\`.`)
     }
   }

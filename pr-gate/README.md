@@ -57,7 +57,7 @@ jobs:
     with:
       size-limit: '600'
       rules: |
-        no-mixed-cleanup: advisory
+        single-concern: advisory
 ```
 
 To use a different key, pass it instead of `secrets: inherit`:
@@ -120,7 +120,7 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 | `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repository. A missing file is not an error. |
 | `size-limit` | `400` | Changed-line threshold for the `pr-size` rule. |
 | `size-exclude` | empty (built-in list) | Newline-separated globs excluded from the size count. Empty means: `**/package-lock.json`, `**/yarn.lock`, `**/pnpm-lock.yaml`, `**/composer.lock`, `**/Gemfile.lock`, `**/Cargo.lock`, `**/poetry.lock`, `**/go.sum`, `**/generated/**`, `vendor/**`, `dist/**`. |
-| `split-min-lines` | `30` | Changed lines the smallest part of a proposed split needs before `single-concern` or `no-mixed-cleanup` blocks. Counted like `size-limit`, tests and docs included. |
+| `split-min-lines` | `30` | Changed lines the smallest part of a proposed split needs before `single-concern` blocks. Counted like `size-limit`, tests and docs included. |
 | `timeout-minutes` | `10` | Hard cap on the agent run, in minutes. |
 | `on-error` | `pass` | `pass` or `fail` when the gate itself cannot evaluate the pull request. |
 | `override-permission` | `write` | Minimum repository permission to use `/pr-gate` commands (`write`, `maintain`, `admin`). |
@@ -151,14 +151,15 @@ Other providers are rejected with a `ConfigError`.
 | ID | Default | Catches |
 |----|---------|---------|
 | `pr-size` | blocking | PR too big to review well. Changed lines are counted outside `size-exclude`; over `size-limit` the agent decides whether the size is real or mechanical (then advisory). Test data does not count: see below. |
-| `single-concern` | blocking | PR solves more than one problem and can clearly be split into PRs that each make sense alone. The agent judges the problems from the changes; a broad label in the description does not make them one. The same kind of change in many places (one bug fixed wherever it occurs, one API replaced at all its uses) is one problem. |
-| `no-mixed-cleanup` | blocking | Cleanup or refactoring mixed with a functional change. Reported instead of `single-concern` when both apply. |
+| `single-concern` | blocking | PR solves more than one problem, or mixes cleanup or refactoring with a functional change, and can clearly be split into PRs that each make sense alone. The agent judges the problems from the changes; a broad label in the description does not make them one. The same kind of change in many places (one bug fixed wherever it occurs, one API replaced at all its uses) is one problem. |
 
-A split is only worth it when each part is big enough to review on its own. When the smallest part of a `single-concern` or `no-mixed-cleanup` split changes fewer than `split-min-lines` lines (default 30, counted like the PR size), the finding is advisory and the summary says why. A file listed under several parts counts fully in each, so a small cleanup inside a file with a large functional change still blocks. The action measures the split again on every push, so a part that grows past the threshold blocks again.
+A split is only worth it when each part is big enough to review on its own. When the smallest part of a `single-concern` split changes fewer than `split-min-lines` lines (default 30, counted like the PR size), the finding is advisory and the summary says why. A file listed under several parts counts fully in each, so a small cleanup inside a file with a large functional change still blocks. The action measures the split again on every push, so a part that grows past the threshold blocks again.
 
 Over `size-limit`, the agent names the files that are test data: fixtures, snapshots, recorded responses and other files that tests only read. The action counts the rest, and when that is within `size-limit` the finding is advisory. The summary lists the files left out, so check that no real code is among them. Test code still counts. The size is measured again on every push. To leave files out without a judgement, use `size-exclude`; the agent then does not get their diffs.
 
 Set a rule to `off`, `blocking` or `advisory` with the `rules` input.
+
+`no-mixed-cleanup` is a former name of `single-concern`. The commands still accept it, and it stands for the whole rule. The `rules` input does not: a setting for it is ignored, with a notice in the summary.
 
 ## Rules file
 

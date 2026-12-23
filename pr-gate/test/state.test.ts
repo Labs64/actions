@@ -144,13 +144,12 @@ test('only findings of active rules count toward the limit', () => {
   expect(unresolvedCount(s, rules)).toBe(9)
   expect(verdict({ ...s, findings: [...active.map((a) => ({ ...a, override: o })), ...disabled] }, rules)).toBe('pass')
 })
-test('a small split downgrades the split rules only', () => {
+test('a small split downgrades single-concern only', () => {
   const splitRules = [
     { id: 'single-concern', severity: 'blocking', description: '', source: 'builtin' },
-    { id: 'no-mixed-cleanup', severity: 'blocking', description: '', source: 'builtin' },
   ] as Rule[]
   expect(effectiveSeverity({ ...f, rule: 'single-concern', smallSplit: 12 }, splitRules, emptyState())).toBe('advisory')
-  expect(effectiveSeverity({ ...f, rule: 'no-mixed-cleanup', smallSplit: 0 }, splitRules, emptyState())).toBe('advisory')
+  expect(effectiveSeverity({ ...f, rule: 'single-concern', smallSplit: 0 }, splitRules, emptyState())).toBe('advisory')
   expect(effectiveSeverity({ ...f, smallSplit: 12 }, [...rules, ...splitRules], emptyState())).toBe('blocking')
 })
 test('a fixed finding keeps its small-split mark, so a reopen does not block', () => {
@@ -165,4 +164,17 @@ test('a size within the limit without test data is advisory, for pr-size only', 
 test('a fixed finding keeps its test data for a reopen', () => {
   const s = { ...emptyState(), findings: [{ ...f, title: 't', explanation: 'e', status: 'fixed' as const, testData: ['d/'], sizeWithoutTestData: 3 }] }
   expect(decodeState(encodeState(s)).state.findings[0]).toMatchObject({ testData: ['d/'], sizeWithoutTestData: 3 })
+})
+test('state saved under the former ID no-mixed-cleanup is read as single-concern', () => {
+  const old = { ...f, title: 't', explanation: 'e', rule: 'no-mixed-cleanup', override: o, split: [{ concern: 'c', files: ['a.ts'] }], thread: { commentId: 1, nodeId: 'T', path: 'a.ts', level: 'file' as const } }
+  const { state, warning } = decodeState(encodeState({ ...emptyState(), findings: [old], ruleOverrides: { 'no-mixed-cleanup': o } }))
+  expect(warning).toBeUndefined()
+  expect(state.findings).toEqual([{ ...old, rule: 'single-concern' }])
+  expect(state.ruleOverrides).toEqual({ 'single-concern': o })
+})
+test('a saved single-concern override wins over one under the former ID, in any order', () => {
+  const former = { ...o, reason: 'former' }
+  for (const ruleOverrides of [{ 'no-mixed-cleanup': former, 'single-concern': o }, { 'single-concern': o, 'no-mixed-cleanup': former }]) {
+    expect(decodeState(encodeState({ ...emptyState(), ruleOverrides })).state.ruleOverrides).toEqual({ 'single-concern': o })
+  }
 })
