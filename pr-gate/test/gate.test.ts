@@ -944,3 +944,117 @@ describe('runGate rerun during the run', () => {
     expect(t.savedState().forceRerun).toBeUndefined()
   })
 })
+
+describe('runGate reset', () => {
+  const reset = { by: 'dev', at: '2026-12-16T11:00:00Z' }
+  const o = { by: 'lead', reason: 'Fine', at: NOW }
+  const before = stateWith({
+    lastReviewedSha: HEAD,
+    nextId: 5,
+    overflow: 2,
+    reset,
+    findings: [
+      finding('F1', { thread: thread(10) }),
+      finding('F2', { override: o }),
+      finding('F3', { status: 'fixed', fixedIn: LAST, thread: thread(30) }),
+    ],
+    ruleOverrides: { 'pr-size': o },
+  })
+  const fresh = { rule: 'single-concern', title: 'New', explanation: 'E', anchor: 'src/b.ts' }
+
+  it('reviews the same commit without anything from earlier reviews', async () => {
+    const t = setup({
+      summaries: [encodeState({ ...before, lastReviewedSha: LAST })],
+      replies: new Map([[10, [{ author: 'dev', body: 'Please drop this', at: NOW }]]]),
+    })
+    await t.run()
+    for (const s of ['F1', 'Title F', 'Explanation F', 'Please drop this', '## Previous findings', '## Changes since', LAST]) {
+      // The output format shows sample IDs, so only the part before it counts.
+      expect(t.prompt().split('## Output format')[0]).not.toContain(s)
+    }
+    expect(t.called('compare')).toEqual([])
+    expect(t.called('threadReplies')).toEqual([])
+  })
+
+  it('clears open findings, keeps rule overrides and never reuses an ID', async () => {
+    const t = setup({ summaries: [encodeState(before)], agent: agentText({ findings: [fresh] }) })
+    expect((await t.run()).verdict).toBe('fail')
+    const state = t.savedState()
+    expect(state.findings.map((f) => [f.id, f.title])).toEqual([['F5', 'New']])
+    expect(state.ruleOverrides).toEqual({ 'pr-size': o })
+    expect(state.overflow).toBeUndefined()
+    expect(state.reset).toBeUndefined()
+    expect(state.lastReviewedSha).toBe(HEAD)
+    expect(state.cleared).toEqual([
+      { id: 'F1', rule: 'single-concern', title: 'Title F1', thread: { commentId: 10 }, by: 'dev', at: reset.at, sha: HEAD },
+      { id: 'F2', rule: 'single-concern', title: 'Title F2', by: 'dev', at: reset.at, sha: HEAD },
+    ])
+    expect(t.called('setResolved')).toEqual([['T10', true]])
+    expect(t.called('replyInThread')).toHaveLength(1)
+    expect(t.called('replyInThread')[0]![2]).toMatch(/^Cleared in bbbbbbb: .*dev asked for a review/)
+    expect(t.called('openThread')).toHaveLength(1)
+  })
+
+  it('passes when the review finds nothing', async () => {
+    const t = setup({ summaries: [encodeState(before)] })
+    expect((await t.run()).verdict).toBe('pass')
+    expect(t.upserted()).toContain('### Cleared')
+  })
+
+  it('keeps everything when the agent fails, and clears on the next run', async () => {
+    const t = setup({ summaries: [encodeState(before)], agent: new AgentRunError('down') })
+    await t.run()
+    const state = t.savedState()
+    expect(state).toEqual({ ...before, lastError: 'down' })
+    expect(t.called('replyInThread')).toEqual([])
+    expect(t.called('setResolved')).toEqual([])
+
+    const next = setup({ summaries: [encodeState(state)] })
+    await next.run()
+    expect(next.savedState().findings).toEqual([])
+    expect(next.savedState().cleared).toHaveLength(2)
+  })
+
+  it('clears without a model call when no rule needs the model', async () => {
+    const t = setup({ summaries: [encodeState(before)], config: { ruleSettings: new Map([['single-concern', 'off']]) } })
+    await t.run()
+    expect(t.runAgent).not.toHaveBeenCalled()
+    expect(t.savedState().findings).toEqual([])
+    expect(t.savedState().reset).toBeUndefined()
+  })
+
+  it('adds to what earlier resets cleared', async () => {
+    const old = { id: 'F0', rule: 'pr-size', title: 'Old', by: 'x', at: NOW, sha: LAST }
+    const t = setup({ summaries: [encodeState({ ...before, cleared: [old] })] })
+    await t.run()
+    expect(t.savedState().cleared!.map((c) => c.id)).toEqual(['F0', 'F1', 'F2'])
+  })
+
+  it('saves the result when a thread cannot be updated', async () => {
+    const t = setup({
+      summaries: [encodeState(before)],
+      setResolved: () => 'forbidden',
+      replyInThread: () => {
+        throw new Error('HTTP 500')
+      },
+    })
+    await t.run()
+    expect(t.savedState().cleared).toHaveLength(2)
+    expect(t.upserted()).toContain(CONTENTS_WRITE)
+    expect(t.upserted()).toContain('Some finding threads could not be updated')
+  })
+
+  it('keeps a reset requested during the run, but not the one it handled', async () => {
+    const later = { by: 'lead', at: NOW }
+    const { reset: _, ...plain } = before
+    const during = setup({ summaries: [encodeState({ ...plain, lastReviewedSha: LAST }), encodeState({ ...plain, reset: later })] })
+    await during.run()
+    expect(during.savedState().reset).toEqual(later)
+    expect(during.savedState().findings.map((f) => f.id)).toContain('F1')
+
+    const again = setup({ summaries: [encodeState(before), encodeState({ ...before, reset: later })] })
+    await again.run()
+    expect(again.savedState().reset).toEqual(later)
+    expect(again.savedState().findings).toEqual([])
+  })
+})

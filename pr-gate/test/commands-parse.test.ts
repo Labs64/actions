@@ -29,11 +29,16 @@ test('parses rerun', () => {
   expect(parseCommand('/pr-gate rerun')).toEqual({ kind: 'rerun' })
 })
 
+test('parses reset, without arguments only', () => {
+  expect(parseCommand('/pr-gate reset')).toEqual({ kind: 'reset' })
+  expect(parseCommand('/pr-gate reset F1')).toMatchObject({ kind: 'invalid' })
+})
+
 test('unknown subcommand is invalid and lists valid commands', () => {
   const result = parseCommand('/pr-gate frobnicate')
   expect(result).toMatchObject({ kind: 'invalid' })
   expect(result).toHaveProperty('message')
-  expect((result as { message: string }).message).toMatch(/override.*revoke.*rerun/)
+  expect((result as { message: string }).message).toMatch(/override.*revoke.*rerun.*reset/)
 })
 
 test('bare /pr-gate is invalid', () => {

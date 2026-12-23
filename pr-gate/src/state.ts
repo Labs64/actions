@@ -43,6 +43,19 @@ const FindingSchema = z.object({
   history: z.array(HistoryEntrySchema),
 })
 
+const ResetSchema = z.object({ by: z.string(), at: z.string() })
+
+/** An open finding that a reset removed; kept so the summary shows what was cleared. */
+const ClearedSchema = z.object({
+  id: z.string(),
+  rule: z.string(),
+  title: z.string(),
+  thread: z.object({ commentId: z.number() }).optional(),
+  by: z.string(),
+  at: z.string(),
+  sha: z.string(),
+})
+
 const StateSchema = z.object({
   version: z.literal(1),
   lastReviewedSha: z.string().optional(),
@@ -50,6 +63,12 @@ const StateSchema = z.object({
   findings: z.array(FindingSchema),
   ruleOverrides: z.record(z.string(), OverrideSchema),
   forceRerun: z.boolean().optional(),
+  /** A requested reset; stays until a review without the earlier findings succeeds. */
+  reset: ResetSchema.optional(),
+  /** The latest `MAX_CLEARED` cleared findings, oldest first. */
+  cleared: z.array(ClearedSchema).optional(),
+  /** Cleared findings no longer in `cleared`. */
+  clearedOmitted: z.number().int().nonnegative().optional(),
   lastError: z.string().optional(),
   /** New findings not stored because the open-findings limit was reached. */
   overflow: z.number().int().nonnegative().optional(),
@@ -59,12 +78,16 @@ export type Location = z.infer<typeof FindingSchema>['location'] & {}
 export type Override = z.infer<typeof OverrideSchema>
 export type HistoryEntry = z.infer<typeof HistoryEntrySchema>
 export type Finding = z.infer<typeof FindingSchema>
+export type ResetRequest = z.infer<typeof ResetSchema>
+export type ClearedFinding = z.infer<typeof ClearedSchema>
 export type State = z.infer<typeof StateSchema>
 
 const MARKER_RE = /<!-- pr-gate:state (\S+) -->/g
 
 /** At most this many findings are open at once; more makes the pull request a no-go. */
 export const MAX_OPEN_FINDINGS = 10
+/** At most this many cleared findings are listed; older ones are only counted. */
+export const MAX_CLEARED = 20
 
 export function emptyState(): State {
   return { version: 1, nextId: 1, findings: [], ruleOverrides: {} }
@@ -108,15 +131,17 @@ export function encodeState(s: State): string {
   return `<!-- pr-gate:state ${Buffer.from(JSON.stringify(kept), 'utf8').toString('base64')} -->`
 }
 
-function rebuilt(body: string, found: boolean, warning: string): { state: State; warning?: string } {
+/** The highest finding ID visible in a text, 0 without one; all that is left of the used IDs when the state is unreadable. */
+export function highestId(text: string): number {
   let max = 0
-  let seen = false
-  for (const m of body.replace(MARKER_RE, '').matchAll(/\bF(\d+)\b/g)) {
-    max = Math.max(max, Number(m[1]))
-    seen = true
-  }
+  for (const m of text.matchAll(/\bF(\d+)\b/g)) max = Math.max(max, Number(m[1]))
+  return max
+}
+
+function rebuilt(body: string, found: boolean, warning: string): { state: State; warning?: string } {
+  const max = highestId(body.replace(MARKER_RE, ''))
   const state = { ...emptyState(), nextId: max + 1 }
-  return found || seen ? { state, warning } : { state }
+  return found || max > 0 ? { state, warning } : { state }
 }
 
 /** Moves findings and rule overrides saved under a former rule ID to the current one. */

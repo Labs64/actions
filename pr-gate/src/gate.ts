@@ -4,12 +4,13 @@ import { AgentRunError, type runAgent as RunAgent } from './agent/run-opencode.j
 import { meetsPermission } from './commands/parse.js'
 import type { GitHubPort, PullInfo } from './github/port.js'
 import { reconcile, type ThreadAction } from './reconcile.js'
+import { blankForReset, completeReset } from './reset.js'
 import { neutralize, renderSummary, renderThreadBody } from './render.js'
 import { redactSecrets } from './redact.js'
 import type { Rule } from './rules/builtin.js'
 import { loadRules } from './rules/load.js'
 import { countSize, linesWithoutTestData, type PrFile, sizeExcluder, smallestPartLines } from './size.js'
-import { type Finding, type Override, type State, decodeState, verdict } from './state.js'
+import { type Finding, type State, decodeState, verdict } from './state.js'
 import type { Config, RepoRole } from './types.js'
 
 export const CONTENTS_WRITE_NOTICE =
@@ -60,17 +61,20 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
   if (decoded.warning) notices.push(decoded.warning)
   let state = decoded.state
   const rerunAtStart = state.forceRerun === true
+  const reset = state.reset
   let agentFailed = false
 
-  if (state.lastReviewedSha === pull.headSha && !state.forceRerun) {
+  if (state.lastReviewedSha === pull.headSha && !state.forceRerun && !reset) {
     log.info(`Head ${pull.headSha.slice(0, 7)} was already reviewed; skipping the review.`)
   } else {
     const modelRules = active.filter((r) => r.id !== 'pr-size' || sizeOverLimit)
+    // The earlier findings stay in `state`: they are cleared only when this review succeeds.
+    const base = reset ? blankForReset(state) : state
     let out: AgentOutput | null = null
     try {
       if (modelRules.length === 0) log.info('No active rule needs the model; skipping the agent.')
       else if (files.length === 0) log.info('The pull request changes no files; skipping the agent.')
-      else out = await review(deps, pull, files, size, state, modelRules)
+      else out = await review(deps, pull, files, size, base, modelRules)
     } catch (e) {
       if (!(e instanceof AgentRunError || e instanceof AgentOutputError)) throw e
       const message = redactSecrets(e.message, [config.openrouterApiKey, config.githubToken])
@@ -79,7 +83,7 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
       agentFailed = true
     }
     if (!agentFailed) {
-      const result = reconcile(state, out, {
+      const result = reconcile(base, out, {
         headSha: pull.headSha,
         rules: active,
         sizeOverLimit,
@@ -91,8 +95,17 @@ export async function runGate(deps: GateDeps): Promise<GateResult> {
         },
         linesWithoutTestData: (testData) => linesWithoutTestData(testData, files, config.sizeExclude),
       })
+      let { actions } = result
+      let threadsOf = result.state.findings
+      const before = state.findings
       state = result.state
-      await applyActions(deps, pull.headSha, files[0]?.path, state, result.actions, notices)
+      if (reset) {
+        const done = completeReset(state, before, reset, pull.headSha)
+        state = done.state
+        actions = [...done.actions, ...actions]
+        threadsOf = [...done.cleared, ...threadsOf]
+      }
+      await applyActions(deps, pull.headSha, files[0]?.path, threadsOf, actions, notices)
     }
   }
 
@@ -170,12 +183,12 @@ async function applyActions(
   deps: GateDeps,
   headSha: string,
   fallbackPath: string | undefined,
-  state: State,
+  findings: Finding[],
   actions: ThreadAction[],
   notices: string[],
 ): Promise<void> {
   const { gh, pr: n } = deps
-  const byId = new Map(state.findings.map((f) => [f.id, f]))
+  const byId = new Map(findings.map((f) => [f.id, f]))
   let forbidden = false
   let failed = false
 
@@ -246,7 +259,7 @@ async function applyActions(
  * Commands may write the summary while the gate runs; they are the only other writers of overrides.
  * An override that changed in the comment since this run read it (added, changed or revoked by a
  * command) wins; an unchanged one keeps this run's value, so an override cleared on fix stays cleared.
- * A rerun requested during this run is kept.
+ * A rerun or reset requested during this run is kept.
  */
 async function mergeBeforeWrite(deps: GateDeps, start: State, state: State, rerunAtStart: boolean): Promise<State> {
   let comment: { body: string } | null
@@ -259,7 +272,7 @@ async function mergeBeforeWrite(deps: GateDeps, start: State, state: State, reru
   if (comment === null) return state
   const fresh = decodeState(comment.body)
   if (fresh.warning) return state
-  const same = (a: Override | undefined, b: Override | undefined): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
   const startById = new Map(start.findings.map((f) => [f.id, f]))
   const freshById = new Map(fresh.state.findings.map((f) => [f.id, f]))
@@ -284,5 +297,6 @@ async function mergeBeforeWrite(deps: GateDeps, start: State, state: State, reru
 
   const merged: State = { ...state, findings, ruleOverrides }
   if (fresh.state.forceRerun === true && !rerunAtStart) merged.forceRerun = true
+  if (fresh.state.reset && !same(fresh.state.reset, start.reset)) merged.reset = fresh.state.reset
   return merged
 }

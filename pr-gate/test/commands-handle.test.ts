@@ -171,6 +171,31 @@ describe('handleCommand', () => {
     expect(t.names()).not.toContain('rerunLatestGateRun')
   })
 
+  it.each(['alice', 'dev'])('records a reset by %s, the author included, and keeps the findings until the review', async (author) => {
+    const t = setup()
+    await t.run('/pr-gate reset', { author })
+    expect(t.lastState().reset).toEqual({ by: author, at: NOW })
+    expect(t.lastState().findings.map((f) => f.id)).toEqual(['F1', 'F2'])
+    expect(t.to('rerunLatestGateRun')).toEqual([[55, HEAD]])
+    expect(t.to('replyInThread')).toEqual([])
+    expect(t.to('replyToComment')[0]![3]).toBe(
+      'Reset requested: the open findings are cleared once a new review succeeds. The gate is re-running.',
+    )
+  })
+
+  it('rejects a reset without enough permission', async () => {
+    const t = setup({ role: 'read' })
+    await t.run('/pr-gate reset', { author: 'dev' })
+    expect(t.to('replyToComment')[0]![3]).toContain('need `write` permission')
+    expect(t.written).toEqual([])
+  })
+
+  it('asks to comment reset again when a gate run is in progress', async () => {
+    const t = setup({ rerun: 'in-progress' })
+    await t.run('/pr-gate reset')
+    expect(t.to('replyToComment')[0]![3]).toBe('A gate run is in progress; comment /pr-gate reset again after it finishes.')
+  })
+
   it('rejects override from the pull request author', async () => {
     const t = setup()
     await t.run('/pr-gate override F1: ok', { author: 'dev' })

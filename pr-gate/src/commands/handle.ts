@@ -26,7 +26,13 @@ export interface CommandDeps {
   log: Logger
 }
 
-type Valid = Exclude<Command, { kind: 'rerun' }>
+type ReviewCommand = Extract<Command, { kind: 'rerun' | 'reset' }>
+type Valid = Exclude<Command, ReviewCommand>
+
+/** Commands that ask for a new review; they take no target. */
+function asksForReview(command: Command): command is ReviewCommand {
+  return command.kind === 'rerun' || command.kind === 'reset'
+}
 
 export async function handleCommand(deps: CommandDeps): Promise<void> {
   const { config, gh, payload, log } = deps
@@ -44,8 +50,8 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
   const by = payload.author
 
   if (command.kind === 'invalid') return say(command.message)
-  // A re-run waives nothing, so the author may ask for one.
-  if (by === pull.author && command.kind !== 'rerun') {
+  // The author may ask for a new review, but not decide about a finding.
+  if (by === pull.author && !asksForReview(command)) {
     return say(`@${by}, the pull request author cannot use /pr-gate ${command.kind}.`)
   }
   if (!meetsPermission(await gh.permission(by), config.overridePermission)) {
@@ -58,14 +64,14 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
 
   const initial = await readState(deps, n)
   let target: Target | undefined
-  if (command.kind !== 'rerun') {
+  if (!asksForReview(command)) {
     const resolved = resolveTarget(command, payload, initial)
     if (typeof resolved === 'string') return say(resolved)
     target = resolved
   }
 
   const check = (state: State): string | null =>
-    command.kind === 'rerun' ? null : validate(command, target!, state, activeIds)
+    asksForReview(command) ? null : validate(command, target!, state, activeIds)
   const rejected = check(initial)
   if (rejected !== null) return say(rejected)
 
@@ -81,6 +87,9 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
   if (command.kind === 'rerun') {
     state.forceRerun = true
     confirmation = 'Re-run requested.'
+  } else if (command.kind === 'reset') {
+    state.reset = { by, at }
+    confirmation = 'Reset requested: the open findings are cleared once a new review succeeds.'
   } else if (target!.type === 'finding') {
     finding = state.findings.find((f) => f.id === target!.id)!
     if (command.kind === 'override') {
@@ -106,7 +115,7 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
   })
   await gh.upsertSummaryComment(n, summary)
 
-  if (finding?.thread && command.kind !== 'rerun') {
+  if (finding?.thread && !asksForReview(command)) {
     const reason = command.kind === 'override' ? neutralize(command.reason) : ''
     const text =
       command.kind === 'revoke'
@@ -123,9 +132,9 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
   }
 
   const outcome = await gh.rerunLatestGateRun(deps.runId, pull.headSha)
-  // A running gate keeps the rerun flag but re-reviews only on its next run, which nothing triggers.
-  if (command.kind === 'rerun' && outcome === 'in-progress') {
-    return say('A gate run is in progress; comment /pr-gate rerun again after it finishes.')
+  // A running gate keeps the request but re-reviews only on its next run, which nothing triggers.
+  if (asksForReview(command) && outcome === 'in-progress') {
+    return say(`A gate run is in progress; comment /pr-gate ${command.kind} again after it finishes.`)
   }
   await say(`${confirmation}${rerunNote(outcome)}`)
 }

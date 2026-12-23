@@ -1,11 +1,13 @@
 import type { Rule } from './rules/builtin.js'
 import {
+  type ClearedFinding,
   type Finding,
   MAX_OPEN_FINDINGS,
   type Override,
   type State,
   effectiveSeverity,
   encodeState,
+  highestId,
   SHORT_EXPLANATION,
   ruleOverride,
   unresolvedCount,
@@ -80,7 +82,7 @@ const SOFT_LIMIT = 60_000
 const HARD_LIMIT = 65_536
 
 type SummaryContext = {
-  threadUrl: (f: Finding) => string | undefined
+  threadUrl: (f: Pick<ClearedFinding, 'id' | 'thread'>) => string | undefined
   notices: string[]
   /** The agent failed in this run, so the findings were not re-evaluated. */
   agentFailed?: boolean
@@ -89,7 +91,7 @@ type SummaryContext = {
 /**
  * Renders the summary comment, shortening finding details in the rendered list and the saved state
  * when it would not fit: first explanations are cut to 300 characters, then explanations, split
- * and test data lists and history are dropped, and last only the verdict and counts are rendered.
+ * and test data lists and history are dropped, then the list of cleared findings, and last only the verdict and counts are rendered.
  */
 export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): string {
   const full = renderFull(s, rules, ctx)
@@ -104,9 +106,13 @@ export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): str
   const bareState = { ...s, findings: s.findings.map(bareFinding) }
   const bare = renderFull(bareState, rules, shortCtx)
   if (bare.length <= HARD_LIMIT) return bare
+  if (s.cleared !== undefined) {
+    const uncleared = renderFull(withoutClearedList(bareState), rules, shortCtx)
+    if (uncleared.length <= HARD_LIMIT) return uncleared
+  }
   // Fits for up to 10 open findings at the input caps, the most reconcile adds. More open findings,
   // possible only through many reopens, could still exceed the limit and throw here.
-  const minimal = renderMinimal(bareState, rules, ctx)
+  const minimal = renderMinimal(withoutClearedList(bareState), rules, ctx)
   if (minimal.length > HARD_LIMIT) {
     throw new Error(`The PR Gate summary is too large to post (${minimal.length} characters, limit ${HARD_LIMIT}).`)
   }
@@ -118,6 +124,36 @@ function bareFinding(f: Finding): Finding {
   delete b.split
   delete b.testData
   return b
+}
+
+function clearedCount(s: State): number {
+  return (s.cleared?.length ?? 0) + (s.clearedOmitted ?? 0)
+}
+
+/** Keeps only the number of cleared findings. */
+function withoutClearedList(s: State): State {
+  const { cleared: _, ...rest } = s
+  const count = clearedCount(s)
+  return count > 0 ? { ...rest, clearedOmitted: count } : rest
+}
+
+function clearedSection(s: State, ctx: SummaryContext): string[] {
+  if (clearedCount(s) === 0) return []
+  const lines = ['### Cleared', '', 'Removed by `/pr-gate reset` without being fixed or overridden:', '']
+  for (const c of s.cleared ?? []) {
+    const url = ctx.threadUrl(c)
+    lines.push(
+      `- **${c.id}** \`${oneLine(c.rule)}\` — ${oneLine(c.title)}${url ? ` ([thread](${url}))` : ''} — cleared by @${oneLine(c.by)} at ${c.sha.slice(0, 7)}`,
+    )
+  }
+  if (s.clearedOmitted !== undefined) lines.push(`- ${s.clearedOmitted} older cleared ${s.clearedOmitted === 1 ? 'finding is' : 'findings are'} not listed.`)
+  return [...lines, '']
+}
+
+/** Names the last used ID when the text does not show it, so a rebuild from the text never reuses an ID. */
+function usedIds(s: State, text: string): string[] {
+  const last = s.nextId - 1
+  return highestId(text) < last ? [`Finding IDs up to F${last} are in use.`, ''] : []
 }
 
 const MINIMAL_NOTICE_MAX = 1000
@@ -135,17 +171,19 @@ function renderMinimal(s: State, rules: Rule[], ctx: SummaryContext): string {
     ...(s.lastError !== undefined ? [s.lastError] : []),
     ...overflowNotice(s, rules),
   ]
-  return [
+  const clearedText = clearedCount(s) > 0 ? `, ${clearedCount(s)} cleared` : ''
+  const out = [
     ...header(s, rules, ctx),
-    `${blocking.length} blocking, ${advisory.length} advisory, ${fixed.length} fixed`,
+    `${blocking.length} blocking, ${advisory.length} advisory, ${fixed.length} fixed${clearedText}`,
     '',
     '### Gate notices',
     '',
     // Notices carry repository and agent text; capped so the minimal summary stays bounded.
     ...notices.map((n) => `- ${truncate(oneLine(n), MINIMAL_NOTICE_MAX)}`),
     '',
-    encodeState({ ...s, findings: s.findings.filter((f) => f.status !== 'fixed') }),
-  ].join('\n')
+  ]
+  out.push(...usedIds(s, out.join('\n')), encodeState({ ...s, findings: s.findings.filter((f) => f.status !== 'fixed') }))
+  return out.join('\n')
 }
 
 function overflowNotice(s: State, rules: Rule[]): string[] {
@@ -200,6 +238,7 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
   section('Advisory', advisory, 'advisory')
   section('Fixed', fixed, 'fixed')
   if (blocking.length + advisory.length + fixed.length === 0) out.push('No findings.', '')
+  out.push(...clearedSection(s, ctx))
 
   const notices = [...ctx.notices, ...(s.lastError !== undefined ? [s.lastError] : []), ...overflowNotice(s, rules)]
   if (notices.length > 0) {
@@ -207,7 +246,7 @@ function renderFull(s: State, rules: Rule[], ctx: SummaryContext): string {
     for (const n of notices) out.push(`- ${oneLine(n)}`)
     out.push('')
   }
-  out.push(encodeState(s))
+  out.push(...usedIds(s, out.join('\n')), encodeState(s))
   return out.join('\n')
 }
 
