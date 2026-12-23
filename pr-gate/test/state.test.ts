@@ -178,3 +178,14 @@ test('a saved single-concern override wins over one under the former ID, in any 
     expect(decodeState(encodeState({ ...emptyState(), ruleOverrides })).state.ruleOverrides).toEqual({ 'single-concern': o })
   }
 })
+test('a reset request and cleared findings survive a round trip', () => {
+  const cleared = [{ id: 'F1', rule: 'pr-size', title: 't', thread: { commentId: 1 }, by: 'a', at: 'x', sha: 's' }]
+  const s = { ...emptyState(), nextId: 2, reset: { by: 'a', at: 'x' }, cleared, clearedOmitted: 3 }
+  expect(decodeState(encodeState(s)).state).toEqual(s)
+})
+test('cleared findings do not count or block', () => {
+  const cleared = [{ id: 'F1', rule: 'pr-size', title: 't', by: 'a', at: 'x', sha: 's' }]
+  const s = { ...emptyState(), cleared, clearedOmitted: 30 }
+  expect(unresolvedCount(s, rules)).toBe(0)
+  expect(verdict(s, rules)).toBe('pass')
+})

@@ -89,7 +89,9 @@ Unchanged findings get no reply, to keep threads quiet. A thread resolved by han
 ## Commands
 
 - `/pr-gate` instead of `@pr-gate`, so no GitHub account of that name is notified.
-- The pull request author may only re-run, because an override would let them pass their own pull request, while a re-run waives nothing.
+- The pull request author may not override, because that would let them pass their own pull request. They may ask for a new review: a re-run waives nothing, and a reset shows what it cleared.
+- A reset exists because a finding closes only when the code changes, so a misfiled or duplicate one would otherwise need an override. The review runs without the earlier findings, so they cannot steer it, and clears them only when it succeeds, so an outage does not lose them.
+- Accepted risk of a reset: the model's answers vary between runs, so a valid finding can be lost. Authors may still use it, without a limit per commit, because the summary shows what was cleared and by whom (user decision).
 - A comment-triggered run cannot change the pull request's existing check. The action therefore re-runs the latest gate run for the head commit, which applies the override to the stored findings.
 
 ## Security
@@ -103,7 +105,7 @@ The agent reads untrusted content: the diff, the description and thread replies.
 - Fork pull requests are skipped, so `pull_request_target` is never needed.
 - Commands are parsed by the action's own code. Permissions are checked through the API before anything changes, and nothing from the pull request is checked out.
 
-Accepted risk: a reply could talk the agent into a wrong `fixed` verdict. The prompt treats replies as context, not authority, the verdict and its reason are visible in thread and summary, and `/pr-gate rerun` checks again. Only override commands from permitted users waive a finding.
+Accepted risk: a reply could talk the agent into a wrong `fixed` verdict. The prompt treats replies as context, not authority, the verdict and its reason are visible in thread and summary, and `/pr-gate rerun` checks again. A reply alone never waives a finding; that takes an override or a reset, both visible in the summary.
 
 ## Reusable workflow
 

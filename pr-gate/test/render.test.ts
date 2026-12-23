@@ -19,6 +19,9 @@ const state = (findings: Finding[], o: Partial<State> = {}): State => ({
   ...o,
 })
 const ctx = { threadUrl: () => undefined, notices: [] as string[] }
+const clearedOf = (id: string, title = 'Wrong') => ({ id, rule: 'pr-size', title, thread: { commentId: 5 }, by: 'dev', at: 't', sha: 'abcdef1234' })
+/** What is read when the saved state is broken and only the visible text is left. */
+const rebuiltFrom = (b: string) => decodeState(b.replace(/(pr-gate:state )\S+/, '$1broken')).state
 const marker = (b: string) => b.match(/<!-- pr-gate:state /g)?.length ?? 0
 
 describe('neutralize', () => {
@@ -313,6 +316,18 @@ describe('minimal summary', () => {
     expect(saved.overflow).toBe(3)
     expect(saved.findings.map((f) => f.id)).toEqual(open.map((f) => f.id))
   })
+
+  it('only counts cleared findings, and still names the last used ID', () => {
+    const open = Array.from({ length: 10 }, (_, i) => big(`F${i + 1}`, {}))
+    const fixed = Array.from({ length: 200 }, (_, i) => big(`F${i + 11}`, { status: 'fixed', fixedIn: 'f'.repeat(40) }))
+    const cleared = Array.from({ length: 20 }, (_, i) => clearedOf(`F${i + 211}`, 'C'.repeat(200)))
+    const b = renderSummary(state([...open, ...fixed], { nextId: 231, cleared, clearedOmitted: 4 }), BUILTIN_RULES, ctx)
+    expect(b.length).toBeLessThanOrEqual(65_536)
+    expect(b).toContain('10 blocking, 0 advisory, 200 fixed, 24 cleared')
+    expect(decodeState(b).state).toMatchObject({ nextId: 231, clearedOmitted: 24 })
+    expect(decodeState(b).state.cleared).toBeUndefined()
+    expect(rebuiltFrom(b).nextId).toBe(231)
+  })
 })
 
 describe('open findings above the limit after a reopen', () => {
@@ -388,5 +403,36 @@ describe('test data in the summary', () => {
     expect(b.length).toBeLessThanOrEqual(65_536)
     expect(b).not.toContain('Test data, not counted')
     expect(b).toContain('**Verdict: passed**')
+  })
+})
+
+describe('cleared findings', () => {
+  it('lists them apart from fixed ones, with who cleared them and where', () => {
+    const b = renderSummary(state([], { cleared: [clearedOf('F1')] }), BUILTIN_RULES, { ...ctx, threadUrl: (f) => `https://x/${f.thread?.commentId}` })
+    expect(b).toContain('**Verdict: passed**')
+    expect(b).not.toContain('### Fixed')
+    expect(b).toContain('### Cleared')
+    expect(b).toContain('- **F1** `pr-size` — Wrong ([thread](https://x/5)) — cleared by @dev at abcdef1')
+  })
+
+  it('has no section without cleared findings', () => {
+    expect(renderSummary(state([]), BUILTIN_RULES, ctx)).not.toContain('Cleared')
+  })
+
+  it('says how many older ones are not listed', () => {
+    const b = renderSummary(state([], { cleared: [clearedOf('F9')], clearedOmitted: 3 }), BUILTIN_RULES, ctx)
+    expect(b).toContain('- 3 older cleared findings are not listed.')
+  })
+
+  it('neutralizes the title', () => {
+    const b = renderSummary(state([], { cleared: [clearedOf('F1', '@team\n### Hi <!-- pr-gate:state x -->')] }), BUILTIN_RULES, ctx)
+    expect(marker(b)).toBe(1)
+    expect(b).not.toContain('@team')
+    expect(b).not.toContain('\n### Hi')
+  })
+
+  it('names the last used ID when the summary does not show it', () => {
+    expect(rebuiltFrom(renderSummary(state([], { nextId: 8, cleared: [clearedOf('F2')] }), BUILTIN_RULES, ctx)).nextId).toBe(8)
+    expect(renderSummary(state([], { nextId: 3, cleared: [clearedOf('F2')] }), BUILTIN_RULES, ctx)).not.toContain('are in use')
   })
 })

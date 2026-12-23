@@ -6,6 +6,7 @@ export type Command =
   | { kind: 'override'; target?: Target; reason: string }
   | { kind: 'revoke'; target?: Target }
   | { kind: 'rerun' }
+  | { kind: 'reset' }
 
 export type ParseResult = Command | { kind: 'invalid'; message: string }
 
@@ -13,7 +14,7 @@ const PREFIX = '/pr-gate'
 const FINDING_ID = /^F[1-9]\d*$/
 const RULE_ID = /^[a-z0-9][a-z0-9-]*$/
 const INVALID_MESSAGE =
-  'Unknown /pr-gate command. Valid commands: `/pr-gate override [<rule|F<n>>] [: reason]`, `/pr-gate revoke [<rule|F<n>>]`, `/pr-gate rerun`.'
+  'Unknown /pr-gate command. Valid commands: `/pr-gate override [<rule|F<n>>] [: reason]`, `/pr-gate revoke [<rule|F<n>>]`, `/pr-gate rerun`, `/pr-gate reset`.'
 
 const LINE_BREAK = /\r\n|[\r\n\u0085\u000b\u000c\u2028\u2029]/
 const REASON_MAX_CHARS = 200
@@ -37,6 +38,8 @@ export function parseCommand(body: string): ParseResult | null {
       return parseRevoke(args)
     case 'rerun':
       return args === '' ? { kind: 'rerun' } : invalid()
+    case 'reset':
+      return args === '' ? { kind: 'reset' } : invalid()
     default:
       return invalid()
   }
