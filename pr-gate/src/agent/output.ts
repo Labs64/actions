@@ -26,6 +26,11 @@ const SplitSchema = z
       .slice(0, 10),
   )
 
+// Entries over the cap stay counted in the size.
+const TestDataSchema = z
+  .array(z.string())
+  .transform((entries) => entries.filter((e) => e.trim().length > 0).slice(0, 50).map((e) => truncate(e.trim(), PATH_MAX)))
+
 const PreviousVerdictSchema = z
   .object({
     id: nonEmpty,
@@ -34,6 +39,7 @@ const PreviousVerdictSchema = z
     explanation: clipped(2000).optional(),
     location: LocationSchema.optional(),
     anchor: nonEmptyClipped(PATH_MAX).optional(),
+    testData: TestDataSchema.optional(),
   })
   .refine((v) => v.note.trim().length > 0 || v.status === 'open' || v.status === 'updated', {
     message: `note is required for status "fixed" and "reopened"`,
@@ -49,6 +55,7 @@ const NewFindingSchema = z
     location: LocationSchema.optional(),
     anchor: nonEmptyClipped(PATH_MAX).optional(),
     split: SplitSchema.optional(),
+    testData: TestDataSchema.optional(),
   })
   .refine((f) => f.location !== undefined || f.anchor !== undefined, {
     message: 'location or anchor is required',
@@ -66,6 +73,7 @@ export interface PreviousVerdict {
   explanation?: string
   location?: Location
   anchor?: string
+  testData?: string[]
 }
 
 export interface NewFinding {
@@ -76,6 +84,7 @@ export interface NewFinding {
   location?: Location
   anchor?: string
   split?: { concern: string; files: string[] }[]
+  testData?: string[]
 }
 
 export interface AgentOutput {

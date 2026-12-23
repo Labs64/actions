@@ -429,3 +429,46 @@ describe('reconcile split threshold', () => {
     expect(state.findings.map((f) => f.smallSplit)).toEqual([undefined, undefined])
   })
 })
+
+describe('test data in a size finding', () => {
+  const measured = { ...ctx, linesWithoutTestData: (t: string[]) => (t.includes('test/data/') ? 500 : 900) }
+  const size = (testData?: string[]): AgentOutput => ({
+    previous: [],
+    findings: [{ rule: 'pr-size', title: 'Big', explanation: 'E', anchor: 'a.ts', ...(testData ? { testData } : {}) }],
+  })
+  const open = finding({ rule: 'pr-size', testData: ['test/data/'], sizeWithoutTestData: 400 })
+
+  it('does not block when the rest is within the limit', () => {
+    const { state } = reconcile(emptyState(), size(['test/data/']), measured)
+    expect(state.findings[0]).toMatchObject({ testData: ['test/data/'], sizeWithoutTestData: 500 })
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
+  })
+
+  it('blocks when the rest is over the limit or no test data is named', () => {
+    for (const out of [size(['other/']), size([]), size()]) {
+      const { state } = reconcile(emptyState(), out, measured)
+      expect(state.findings[0]!.sizeWithoutTestData).toBeUndefined()
+      expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+    }
+  })
+
+  it('measures an open finding again, so code that grew blocks again', () => {
+    const { state } = reconcile(stateWith(open), { previous: [], findings: [] }, { ...ctx, linesWithoutTestData: () => 501 })
+    expect(state.findings[0]!.sizeWithoutTestData).toBeUndefined()
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it.each(['open', 'updated'] as const)('takes the test data of an "%s" verdict', (status) => {
+    const previous = [{ id: 'F1', status, note: '', testData: ['test/data/'] }]
+    const { state } = reconcile(stateWith(finding({ rule: 'pr-size' })), { previous, findings: [] }, measured)
+    expect(state.findings[0]!.sizeWithoutTestData).toBe(500)
+  })
+
+  it('ignores test data of other rules', () => {
+    const out = size(['test/data/'])
+    out.findings[0]!.rule = 'single-concern'
+    const { state } = reconcile(emptyState(), out, measured)
+    expect(state.findings[0]!.testData).toBeUndefined()
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+})

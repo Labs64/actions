@@ -67,12 +67,19 @@ const OUTPUT_FORMAT = `Answer with a JSON object of this shape:
       "explanation": "...",
       "anchor": "src/a.ts",
       "split": [{ "concern": "Billing change", "files": ["src/a.ts"] }]
+    },
+    {
+      "rule": "pr-size",
+      "title": "PR is over the size limit",
+      "explanation": "...",
+      "anchor": "src/a.ts",
+      "testData": ["test/fixtures/", "test/sample.json"]
     }
   ]
 }
 \`\`\`
 
-"status" is one of open, updated, fixed, reopened. A finding needs either "location" or "anchor". "mechanical", "split" and the optional fields may be omitted.
+"status" is one of open, updated, fixed, reopened. A finding needs either "location" or "anchor". "mechanical", "split", "testData" and the optional fields may be omitted. For a previous pr-size finding that is not fixed, give the complete current "testData" in its verdict.
 End your answer with exactly one \`\`\`json block.`
 
 type Excluded = (file: PrFile) => boolean
@@ -112,6 +119,7 @@ function previousBlock(previous: Finding[], discussion: Map<string, ThreadReply[
     .map((f) => {
       const where = f.location ? `${f.location.path}:${f.location.line}` : `${f.anchor ?? '(no location)'} (PR-level)`
       const lines = [`### ${f.id} [${f.status}] rule: ${f.rule}`, `Title: ${f.title}`, `Explanation: ${f.explanation}`, `Where: ${where}`]
+      if (f.testData?.length) lines.push(`Test data: ${f.testData.join(', ')}`)
       if (f.override) lines.push(`Override: overridden by @${f.override.by}: ${f.override.reason}`)
       const replies = (discussion.get(f.id) ?? []).slice(-MAX_REPLIES)
       if (replies.length > 0) {

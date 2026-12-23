@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import { DEFAULT_SIZE_EXCLUDE } from '../src/config.js'
-import { countSize, smallestPartLines } from '../src/size.js'
+import { countSize, linesWithoutTestData, smallestPartLines } from '../src/size.js'
 
 test('counts additions+deletions minus excluded', () =>
   expect(
@@ -44,4 +44,23 @@ describe('smallestPartLines', () => {
   it('cannot measure a split with fewer than two parts', () => expect(lines([{ files: ['a.ts'] }])).toBeUndefined())
   it('cannot measure a part that names no file of the pull request', () =>
     expect(lines([{ files: ['a.ts'] }, { files: ['missing.ts'] }])).toBeUndefined())
+})
+
+describe('linesWithoutTestData', () => {
+  const files = [
+    { path: 'src/a.ts', additions: 40, deletions: 10 },
+    { path: 'test/data/x.json', additions: 300, deletions: 0 },
+    { path: 'test/data/deep/y.json', additions: 200, deletions: 0 },
+    { path: 'test/data.ts', additions: 7, deletions: 0 },
+    { path: 'yarn.lock', additions: 900, deletions: 0 },
+  ]
+  const lines = (testData: string[]) => linesWithoutTestData(testData, files, DEFAULT_SIZE_EXCLUDE)
+
+  it('leaves out named files and everything under named folders', () => {
+    expect(lines(['test/data/x.json'])).toBe(257)
+    expect(lines(['test/data/'])).toBe(57)
+    expect(lines(['./test/data/**'])).toBe(57)
+  })
+  it('counts files that an entry does not name exactly', () =>
+    expect(lines(['', '/', './', '**', 'test/data', 'missing.json'])).toBe(557))
 })
