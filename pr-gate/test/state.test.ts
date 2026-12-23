@@ -157,3 +157,12 @@ test('a fixed finding keeps its small-split mark, so a reopen does not block', (
   const s = { ...emptyState(), findings: [{ ...f, rule: 'single-concern', title: 't', explanation: 'e', status: 'fixed' as const, smallSplit: 12 }] }
   expect(decodeState(encodeState(s)).state.findings[0]!.smallSplit).toBe(12)
 })
+test('a size within the limit without test data is advisory, for pr-size only', () => {
+  const all = [...rules, { id: 'x', severity: 'blocking', description: '', source: 'repo' }] as Rule[]
+  expect(effectiveSeverity({ ...f, sizeWithoutTestData: 0 }, all, emptyState())).toBe('advisory')
+  expect(effectiveSeverity({ ...f, rule: 'x', sizeWithoutTestData: 0 }, all, emptyState())).toBe('blocking')
+})
+test('a fixed finding keeps its test data for a reopen', () => {
+  const s = { ...emptyState(), findings: [{ ...f, title: 't', explanation: 'e', status: 'fixed' as const, testData: ['d/'], sizeWithoutTestData: 3 }] }
+  expect(decodeState(encodeState(s)).state.findings[0]).toMatchObject({ testData: ['d/'], sizeWithoutTestData: 3 })
+})

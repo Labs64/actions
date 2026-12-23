@@ -100,3 +100,11 @@ test('split is capped at 10 concerns of 50 files, concerns truncated, empty entr
   expect(out[0]!.files[0]).toBe(`${'F'.repeat(499)}…`)
   expect(out[9]!.concern).toBe('c9')
 })
+test('testData is trimmed and capped at 50 entries, in findings and verdicts', () => {
+  const testData = [' a/ ', '  ', ...Array.from({ length: 60 }, (_, i) => `f${i}`)]
+  const out = parse({ previous: [{ id: 'F1', status: 'open', note: '', testData }], findings: [finding({ testData })] })
+  for (const t of [out.previous[0]!.testData!, out.findings[0]!.testData!]) {
+    expect(t).toHaveLength(50)
+    expect(t.slice(0, 2)).toEqual(['a/', 'f0'])
+  }
+})

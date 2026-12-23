@@ -78,11 +78,13 @@ severity (`blocking` or `advisory`). All are on by default.
 
 | ID | What it catches | Default | How it is judged |
 |----|-----------------|---------|------------------|
-| `pr-size` | PR too big to review well | blocking | The action counts changed lines and files, excluding configurable patterns (lockfiles, generated, vendored). Over the limit, the agent receives the counts and the limit and decides: real size → blocking; bulk is mechanical (renames, formatting, generated code it recognises) → downgraded to advisory with the reason. Under the limit, the rule passes without a model judgement. |
+| `pr-size` | PR too big to review well | blocking | The action counts changed lines and files, excluding configurable patterns (lockfiles, generated, vendored). Over the limit, the agent receives the counts and the limit and decides: real size → blocking; bulk is mechanical (renames, formatting, generated code it recognises) → downgraded to advisory with the reason; test data → see below. Under the limit, the rule passes without a model judgement. |
 | `single-concern` | PR solves more than one problem and can clearly be split | blocking | Agent judgement. A concern is a specific problem or feature, judged from the changes by asking whether each change is needed for the same problem; a broad label in the PR description does not merge concerns. Instances of the same specific defect or change throughout the codebase are one concern, even when each could be merged alone (user decision); different defects that only share a category are not. Parts may share files; parts that depend on each other are not a clear split. The finding names each concern and lists its files, as a ready split plan. |
 | `no-mixed-cleanup` | Cleanup/refactoring mixed with functional change | blocking | Agent judgement. More specific case of `single-concern`: when both apply, only `no-mixed-cleanup` is reported. The finding separates cleanup files/hunks from functional ones. |
 
 Split threshold (user decision): a split is worth separate PRs only when each part is big enough to review alone. The agent is told the threshold (`split-min-lines`, default 30 changed lines). The action also checks it: it adds up the changed lines of each part's files, counted like `pr-size`, and a `single-concern` or `no-mixed-cleanup` finding whose smallest part is under the threshold is advisory, with the reason in the summary. A file listed under several parts counts fully in each, which errs towards reporting. A part naming no file of the PR cannot be measured and leaves the finding as it is. Open split findings are measured again on every review.
+
+Test data (user decision): fixtures and other files that tests only read are skimmed, not reviewed line by line, so they do not count as size. The agent names them (`testData`: paths, or folders ending in `/`) because usage, not a folder name, decides; the action subtracts them and downgrades the finding only when the rest is within `size-limit`, so the agent's opinion of the size alone cannot do it. An entry that matches no file changes nothing. The remaining risk is code mislabelled as test data; the summary lists the entries for that reason. Excluding fixture folders by default was rejected: it misses other folders and hides their diffs from the agent.
 
 All three are PR-level rules: each finding gets a file-level thread anchored to
 the most relevant file (see "Finding threads"). Line-level threads are for
@@ -156,7 +158,7 @@ shadowing).
    account for every open previous finding instead of reviewing from scratch.
 5. **Validate**: the action parses and validates the JSON. Findings for unknown or
    disabled rules are dropped. Severities come from the active configuration, not
-   from the model (except the `pr-size` mechanical downgrade and the split
+   from the model (except the `pr-size` mechanical and test data downgrades and the split
    threshold below the rules table). An open previous
    finding the agent did not account for is kept open unchanged (my call:
    conservative; a finding never disappears silently).
@@ -209,7 +211,7 @@ PR-level finding.
 `previous` holds the verdict on each open previous finding: `open` (still
 present, unchanged), `updated` (still present, explanation or location changed),
 `fixed`. `findings` holds only new ones; the action assigns their IDs. A finding
-has either `location` or `anchor`; `split` and `mechanical` are optional. A `fixed` verdict must say in `note` what
+has either `location` or `anchor`; `split`, `mechanical` and `testData` are optional. A `fixed` verdict must say in `note` what
 change fixed it.
 
 8. **State**: the summary comment carries hidden machine-readable state: last

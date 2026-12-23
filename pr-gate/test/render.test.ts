@@ -367,3 +367,26 @@ describe('minimal summary notices', () => {
     expect(long).not.toContain('N'.repeat(1000))
   })
 })
+
+describe('test data in the summary', () => {
+  const size = (o: Partial<Finding>) => finding({ rule: 'pr-size', testData: ['test/data/', 'x --> @bob'], ...o })
+  it('lists what was not counted and why the finding is advisory', () => {
+    const b = renderSummary(state([size({ sizeWithoutTestData: 342 })]), BUILTIN_RULES, ctx)
+    expect(b).toContain('  Test data, not counted: test/data/, x --&gt; @\u200bbob\n')
+    expect(b).toContain('Advisory only: 342 changed lines without test data, within `size-limit`.')
+    expect(b).toContain('**Verdict: passed**')
+  })
+  it('lists it on a blocking finding too, without the advisory line', () => {
+    const b = renderSummary(state([size({})]), BUILTIN_RULES, ctx)
+    expect(b).toContain('Test data, not counted')
+    expect(b).not.toContain('Advisory only')
+    expect(b).toContain('**Verdict: blocked**')
+  })
+  it('drops the list when the summary is too long, and keeps the verdict', () => {
+    const testData = Array.from({ length: 50 }, () => 'p'.repeat(500))
+    const b = renderSummary(state([size({ testData, sizeWithoutTestData: 1 }), size({ id: 'F2', testData, sizeWithoutTestData: 1 })]), BUILTIN_RULES, ctx)
+    expect(b.length).toBeLessThanOrEqual(65_536)
+    expect(b).not.toContain('Test data, not counted')
+    expect(b).toContain('**Verdict: passed**')
+  })
+})

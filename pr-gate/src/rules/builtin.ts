@@ -13,7 +13,7 @@ export const BUILTIN_RULES: Rule[] = [
     severity: 'blocking',
     source: 'builtin',
     description:
-      'The PR is too big to review well. You are given the changed-line count (excluding generated and lock files) and the limit. Decide whether the size is real or mostly mechanical (renames, moves, formatting, generated code). Set `mechanical: true` when most of the change is mechanical, and say why.',
+      'The PR is too big to review well. You are given the changed-line count (excluding generated and lock files) and the limit. Decide whether the size is real or mostly mechanical (renames, moves, formatting, generated code). Set `mechanical: true` when most of the change is mechanical, and say why. Test data is not real size either: files that tests or evaluations only read as input or expected output, such as fixtures, snapshots, recorded responses and sample projects, also when written by hand. List all of it in `testData`, whatever else you decide, as file paths or as folders ending in "/" when everything the PR changes under the folder is test data. The action subtracts it, and the finding does not block when the rest is within the limit. That is not yours to decide: when the changed-line count is over the limit, always report this rule, also when the size is mechanical or test data. Look at what reads a file; its folder, its name and the PR description do not decide it. Test code with assertions, and code or configuration that is shipped, built or run, is never test data.',
   },
   {
     id: 'single-concern',

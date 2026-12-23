@@ -64,6 +64,10 @@ function findingBlock(f: Finding, s: State, url: string | undefined, kind: 'bloc
   if (kind !== 'fixed') {
     if (f.explanation !== '') lines.push(indent(f.explanation, '  '))
     lines.push(...splitList(f, '  '))
+    if (f.rule === 'pr-size' && f.testData?.length) lines.push(`  Test data, not counted: ${f.testData.map(oneLine).join(', ')}`)
+    if (kind === 'advisory' && f.rule === 'pr-size' && f.sizeWithoutTestData !== undefined) {
+      lines.push(`  Advisory only: ${f.sizeWithoutTestData} changed lines without test data, within \`size-limit\`.`)
+    }
     if (kind === 'advisory' && f.smallSplit !== undefined && SPLIT_RULES.has(f.rule)) {
       lines.push(`  Advisory only: the smallest part changes ${f.smallSplit} lines, under \`split-min-lines\`.`)
     }
@@ -86,7 +90,7 @@ type SummaryContext = {
 /**
  * Renders the summary comment, shortening finding details in the rendered list and the saved state
  * when it would not fit: first explanations are cut to 300 characters, then explanations, split
- * lists and history are dropped, and last only the verdict and counts are rendered.
+ * and test data lists and history are dropped, and last only the verdict and counts are rendered.
  */
 export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): string {
   const full = renderFull(s, rules, ctx)
@@ -113,6 +117,7 @@ export function renderSummary(s: State, rules: Rule[], ctx: SummaryContext): str
 function bareFinding(f: Finding): Finding {
   const b = { ...f, explanation: '', history: [] }
   delete b.split
+  delete b.testData
   return b
 }
 

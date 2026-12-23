@@ -150,11 +150,13 @@ Other providers are rejected with a `ConfigError`.
 
 | ID | Default | Catches |
 |----|---------|---------|
-| `pr-size` | blocking | PR too big to review well. Changed lines are counted outside `size-exclude`; over `size-limit` the agent decides whether the size is real or mechanical (then advisory). |
+| `pr-size` | blocking | PR too big to review well. Changed lines are counted outside `size-exclude`; over `size-limit` the agent decides whether the size is real or mechanical (then advisory). Test data does not count: see below. |
 | `single-concern` | blocking | PR solves more than one problem and can clearly be split into PRs that each make sense alone. The agent judges the problems from the changes; a broad label in the description does not make them one. The same kind of change in many places (one bug fixed wherever it occurs, one API replaced at all its uses) is one problem. |
 | `no-mixed-cleanup` | blocking | Cleanup or refactoring mixed with a functional change. Reported instead of `single-concern` when both apply. |
 
 A split is only worth it when each part is big enough to review on its own. When the smallest part of a `single-concern` or `no-mixed-cleanup` split changes fewer than `split-min-lines` lines (default 30, counted like the PR size), the finding is advisory and the summary says why. A file listed under several parts counts fully in each, so a small cleanup inside a file with a large functional change still blocks. The action measures the split again on every push, so a part that grows past the threshold blocks again.
+
+Over `size-limit`, the agent names the files that are test data: fixtures, snapshots, recorded responses and other files that tests only read. The action counts the rest, and when that is within `size-limit` the finding is advisory. The summary lists the files left out, so check that no real code is among them. Test code still counts. The size is measured again on every push. To leave files out without a judgement, use `size-exclude`; the agent then does not get their diffs.
 
 Set a rule to `off`, `blocking` or `advisory` with the `rules` input.
 

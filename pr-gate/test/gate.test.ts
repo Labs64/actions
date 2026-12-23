@@ -224,6 +224,18 @@ describe('runGate first run', () => {
     expect(result.summary).toBe(t.upserted())
   })
 
+  it('does not block on size when the rest without test data is within the limit', async () => {
+    const run = (testData: string[]) =>
+      setup({
+        config: { sizeLimit: 12 },
+        agent: agentText({ findings: [{ rule: 'pr-size', title: 'Big', explanation: 'x', anchor: 'src/a.ts', testData }] }),
+      }).run()
+    const ok = await run(['src/b.ts'])
+    expect(ok.summary).toContain('Advisory only: 12 changed lines without test data, within `size-limit`.')
+    expect(ok.verdict).toBe('pass')
+    expect((await run(['missing/'])).verdict).toBe('fail')
+  })
+
   it('does not block on a split whose smallest part is under split-min-lines', async () => {
     const t = setup({
       agent: agentText({

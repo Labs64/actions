@@ -17,6 +17,8 @@ export interface ReconcileContext {
   now: string
   /** Measures split findings against the threshold; without it no split is downgraded. */
   split?: { smallestPart: (split: { files: string[] }[]) => number | undefined; minLines: number }
+  /** Changed lines without the named test data; without it no size finding is downgraded for test data. */
+  linesWithoutTestData?: (testData: string[]) => number
 }
 
 function pathOf(f: Pick<Finding, 'location' | 'anchor'>): string | undefined {
@@ -51,6 +53,7 @@ export function reconcile(
   }
 
   const applyVerdict = (f: Finding, v: PreviousVerdict): void => {
+    if (f.rule === 'pr-size' && v.status !== 'fixed' && v.testData !== undefined) f.testData = [...v.testData]
     if (v.status === 'reopened') {
       if (f.status !== 'fixed') return
       f.status = 'open'
@@ -132,6 +135,7 @@ export function reconcile(
       if (n.location !== undefined) f.location = { ...n.location }
       if (n.anchor !== undefined) f.anchor = n.anchor
       if (n.split !== undefined) f.split = n.split.map((p) => ({ concern: p.concern, files: [...p.files] }))
+      if (n.rule === 'pr-size' && n.testData !== undefined) f.testData = [...n.testData]
       findings.push(f)
       actions.push({ kind: 'open', id: f.id })
     }
@@ -144,6 +148,15 @@ export function reconcile(
       const lines = f.split === undefined ? undefined : ctx.split.smallestPart(f.split)
       if (lines !== undefined && lines < ctx.split.minLines) f.smallSplit = lines
       else delete f.smallSplit
+    }
+  }
+
+  if (ctx.linesWithoutTestData !== undefined) {
+    for (const f of findings) {
+      if (f.status !== 'open' || f.rule !== 'pr-size') continue
+      const lines = f.testData === undefined ? undefined : ctx.linesWithoutTestData(f.testData)
+      if (lines !== undefined && lines <= ctx.size.limit) f.sizeWithoutTestData = lines
+      else delete f.sizeWithoutTestData
     }
   }
 

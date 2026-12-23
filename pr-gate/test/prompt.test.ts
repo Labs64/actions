@@ -166,3 +166,10 @@ describe('split threshold', () => {
     expect(buildPrompt(base())).not.toContain('## Split threshold')
   })
 })
+
+describe('test data', () => {
+  it('shows the test data of a previous finding', () =>
+    expect(buildPrompt(base({ previous: [finding({ rule: 'pr-size', testData: ['test/data/', 'a.json'] })] }))).toContain(
+      'Test data: test/data/, a.json',
+    ))
+})

@@ -33,6 +33,15 @@ export function smallestPartLines(split: { files: string[] }[], files: PrFile[],
   return smallest
 }
 
+/** Changed lines counted like the PR size, without the test data the agent named: file paths, or folders ending in "/". */
+export function linesWithoutTestData(testData: string[], files: PrFile[], exclude: string[]): number {
+  const entries = testData.map((e) => e.trim().replace(/^\.\//, '').replace(/\/\*\*$/, '/'))
+  // An entry matches only what it names, so a wrong one leaves its files counted.
+  const isTestData = (path: string): boolean =>
+    entries.some((e) => path === e || (e.length > 1 && e.endsWith('/') && path.startsWith(e)))
+  return countSize(files.filter((f) => !isTestData(f.path)), exclude).lines
+}
+
 export function countSize(
   files: PrFile[],
   exclude: string[],
