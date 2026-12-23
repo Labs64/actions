@@ -1,0 +1,9 @@
+why: Over the size limit, but the bulk is one repeated replacement, so the size is only advisory.
+tree: sweep-mechanical-migration
+title: Replace deprecated log.write in all jobs
+body: The level methods replace `log.write`, which will be removed.
+commits:
+  - Replace log.write in all jobs
+sizeLimit: 60
+expect:
+  blocking: []

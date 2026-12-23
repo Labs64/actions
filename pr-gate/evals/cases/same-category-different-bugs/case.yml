@@ -1,0 +1,13 @@
+why: Two bugs of the same category (dates) with different causes and effects are two concerns, not two instances of one.
+title: Fix date bugs
+body: |
+  - Daily sales are grouped by the day in the shop's time zone instead of the UTC day.
+  - Subscriptions started on the 31st no longer renew in the wrong month.
+commits:
+  - Group daily sales by local day
+  - Keep renewals in the right month
+parts:
+  - [src/reports/daily.ts, test/daily.test.ts]
+  - [src/subscriptions/renewal.ts, test/renewal.test.ts]
+expect:
+  blocking: [single-concern]

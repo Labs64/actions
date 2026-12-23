@@ -1,0 +1,11 @@
+why: Over the size limit with hand-written code, so the size blocks.
+tree: one-feature-with-tests-and-docs
+title: Limit requests per client
+body: Adds a rate limit per client address, set with `RATE_LIMIT`.
+commits:
+  - Add a rate limit per client
+  - Document the rate limit
+sizeLimit: 40
+expect:
+  blocking: [pr-size]
+  absent: [single-concern, no-mixed-cleanup]

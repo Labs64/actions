@@ -1,6 +1,7 @@
 node_modules
 dist
 test
+evals
 coverage
 docs
 *.log

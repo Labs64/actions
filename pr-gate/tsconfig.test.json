@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "noEmit": true },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "evals/*.ts", "vitest.config.ts", "vitest.evals.config.ts"]
 }

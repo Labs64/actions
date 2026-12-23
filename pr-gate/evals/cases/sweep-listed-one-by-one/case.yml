@@ -1,0 +1,17 @@
+why: One defect (a resource stays open when the work fails) in unrelated modules, described fix by fix. Still one concern.
+title: Release resources when an operation fails
+body: |
+  - Database: a failed transaction kept its connection.
+  - Feed import: a broken line left the file open.
+  - Jobs: a failed job kept its lock, so it never ran again.
+commits:
+  - Release the database connection of a failed transaction
+  - Close the feed file when a line is broken
+  - Free the job lock when a job fails
+parts:
+  - [src/db/transaction.ts, test/transaction.test.ts]
+  - [src/import/read-feed.ts, test/read-feed.test.ts]
+  - [src/jobs/run-exclusive.ts, test/run-exclusive.test.ts]
+expect:
+  blocking: []
+  absent: [single-concern, no-mixed-cleanup]

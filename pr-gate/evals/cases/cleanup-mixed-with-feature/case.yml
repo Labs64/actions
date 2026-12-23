@@ -1,0 +1,13 @@
+why: A refactoring that the feature does not need is reported as mixed cleanup.
+title: Add vouchers to orders
+body: |
+  Orders can have a percent or amount voucher.
+  While at it, tidied up the mail templates (no behaviour change).
+commits:
+  - Add vouchers to orders
+  - Tidy up mail templates
+parts:
+  - [src/mail/templates.ts]
+  - [src/orders/total.ts, test/total.test.ts]
+expect:
+  blocking: [no-mixed-cleanup]

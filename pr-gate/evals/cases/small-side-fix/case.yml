@@ -1,0 +1,12 @@
+why: An unrelated fix under the split threshold may be mentioned but must not block.
+title: Add vouchers to orders
+body: Orders can have a percent or amount voucher. Also counts the last, partly filled page.
+commits:
+  - Add vouchers to orders
+  - Count the last page
+parts:
+  - [src/orders/total.ts, test/total.test.ts]
+  - [src/pages.ts]
+belowThreshold: true
+expect:
+  blocking: []

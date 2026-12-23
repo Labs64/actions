@@ -16,6 +16,7 @@ npm run typecheck   # tsc --noEmit, includes tests
 npm test            # vitest run
 npm run build       # tsc to dist/
 docker build .      # the image CI builds without pushing
+npm run evals       # verdicts of a real model on known cases, see evals/README.md
 ```
 
 CI (`pr-gate-ci.yml`) runs typecheck, tests and the image build. Run typecheck and tests before declaring work done.
@@ -28,6 +29,7 @@ CI (`pr-gate-ci.yml`) runs typecheck, tests and the image build. Run typecheck a
 - The summary comment must stay within GitHub's size limit. Anything that adds to it needs to work with the existing shortening.
 - The OpenRouter key reaches the agent only for `openrouter/` models. Do not widen that.
 - Built-in rules live in `src/rules/builtin.ts`. A rule change needs matching updates in the README's rule list and in the tests.
+- After changing the prompt, a built-in rule, the default model or the OpenCode version, run the evaluations ([pr-gate/evals/README.md](pr-gate/evals/README.md)) and compare with the results before the change.
 - Changing an input means changing `action.yml`, the reusable workflow `.github/workflows/pr-gate.yml` and the README inputs table together. `test/action-yml.test.ts` checks part of this.
 - Keep the Dockerfile's OpenCode version pinned. Changing it means re-verifying `platform-notes.md`.
 

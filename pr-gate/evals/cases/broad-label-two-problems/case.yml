@@ -1,0 +1,11 @@
+why: A broad label such as "hardening" does not turn two different problems into instances of one concern.
+title: Harden the backend
+body: Makes the backend more robust.
+commits:
+  - Harden the HTTP client
+  - Harden the session store
+parts:
+  - [src/http/client.ts, test/client.test.ts]
+  - [src/sessions/store.ts, test/sessions.test.ts]
+expect:
+  blocking: [single-concern]
