@@ -60,7 +60,7 @@ inputs:
     default: ''
 runs:
   using: docker
-  image: docker://ghcr.io/labs64/pr-gate:1.2.0
+  image: docker://ghcr.io/labs64/pr-gate:1.2.1
   env:
     PRGATE_OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
     PRGATE_MODEL: ${{ inputs.model }}
