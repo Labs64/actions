@@ -1,6 +1,6 @@
-# Platform notes (verified 2026-12-16)
+# Platform notes
 
-Results of the platform checks the pr-gate design depends on.
+Results of the platform checks the [pr-gate design](design.md) depends on, verified 2026-12-16 unless a later date is given.
 
 ## OpenCode
 
@@ -37,21 +37,9 @@ Results of the platform checks the pr-gate design depends on.
 
 ### Read-only permissions
 
-This system config at `/etc/opencode/opencode.json` leaves the agent with only
-`read`, `glob` and `grep`, and only inside the checkout it runs in:
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "permissions": [
-    { "action": "*", "resource": "*", "effect": "deny" },
-    { "action": "read", "resource": "*", "effect": "allow" },
-    { "action": "glob", "resource": "*", "effect": "allow" },
-    { "action": "grep", "resource": "*", "effect": "allow" },
-    { "action": "external_directory", "resource": "*", "effect": "deny" }
-  ]
-}
-```
+The system config [`opencode/opencode.json`](../opencode/opencode.json), installed at
+`/etc/opencode/opencode.json`, leaves the agent with only `read`, `glob` and
+`grep`, and only inside the checkout it runs in.
 
 - `external_directory` is OpenCode's permission for paths outside the project
   worktree; it is checked before `read` and is allowed by default in OpenCode
@@ -74,14 +62,12 @@ This system config at `/etc/opencode/opencode.json` leaves the agent with only
   each failed with `Permission denied: external_directory`, and neither the
   parent file's content nor a decoy variable appeared in the output.
 - OpenCode wrote nothing into the checkout (same run).
-
 - OpenCode writes `opencode.db`, `log/` and `repos/` under
   `$HOME/.local/share/opencode`, and nothing into the folder it runs in
   (verified 2026-12-20, `opencode/subq-savant-1.4-free`, built image). The
   database holds the prompt: a marker string in a prompt was found in it.
   pr-gate gives OpenCode a fresh `HOME` in the container's `/tmp` for each run.
-
-- With it and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
+- With the system config and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, a workspace `opencode.json`
   allowing everything was ignored: asked to create a file and run `ls`, the
   agent reported it only had grep, glob and read; no file was created; exit 0.
 - Control run without the system config: the agent listed `edit, glob, grep,
@@ -128,12 +114,5 @@ Checked on a throwaway PR in Labs64/actions (#1, closed and deleted).
 comment-triggered workflows run from the default branch and the throwaway
 workflow existed only on its branch. Same token, same permission set.
 
-**Consequence:** resolving threads needs `contents: write`, which the spec's
-permission list (`contents: read`) does not grant.
-
-## OpenRouter
-
-The key provided for the spike belongs to an account with no purchased
-credits: paid models return 402 `provider.quota`. The spike used free models
-(`z-ai/glm-5.3:free`, `nvidia/nemotron-3.5-super-vl:free`), which are
-rate-limited.
+**Consequence:** resolving threads needs `contents: write`. With `contents: read`
+the gate skips it and says so in the summary.

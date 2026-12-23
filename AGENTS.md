@@ -4,7 +4,7 @@ Guidance for AI agents working in this repository. For what the repository conta
 
 ## Project
 
-`Labs64/actions` holds reusable GitHub Actions. Today it has one, `pr-gate` (TypeScript on Node 24, run as a Docker container action). Its behaviour and non-goals are in [docs/superpowers/specs/2026-12-16-pr-gate-design.md](docs/superpowers/specs/2026-12-16-pr-gate-design.md). Read the spec before changing behaviour. User-facing documentation is in [pr-gate/README.md](pr-gate/README.md). Verified facts about OpenCode and the platform are in [pr-gate/docs/platform-notes.md](pr-gate/docs/platform-notes.md).
+`pr-gate`, today the only action here, is TypeScript on Node 24, run as a Docker container action. Read its [design](pr-gate/docs/design.md) before changing behaviour; it holds the non-goals and the decisions not to reverse.
 
 ## Commands
 
@@ -25,23 +25,38 @@ CI (`pr-gate-ci.yml`) runs typecheck, tests and the image build. Run typecheck a
 
 - Dependencies are pinned to exact versions. Keep it that way, and update `package-lock.json` with them.
 - GitHub access goes through the port in `src/github/port.ts`. Keep logic in the pure modules and tests against a fake port. Only `octokit-port.ts` talks to the API.
-- Agent output is untrusted. It is redacted and neutralized before it reaches comments (`redact.ts`, `text.ts`). Keep that in any new output path.
+- Agent output is untrusted. It is redacted and neutralized before it reaches comments (`redact.ts`, `render.ts`). Keep that in any new output path.
 - The summary comment must stay within GitHub's size limit. Anything that adds to it needs to work with the existing shortening.
 - The OpenRouter key reaches the agent only for `openrouter/` models. Do not widen that.
 - Built-in rules live in `src/rules/builtin.ts`. A rule change needs matching updates in the README's rule list and in the tests.
-- After changing the prompt, a built-in rule, the default model or the OpenCode version, run the evaluations ([pr-gate/evals/README.md](pr-gate/evals/README.md)) and compare with the results before the change.
+- Changes to what the model gets or runs on need an evaluation before and after, see [pr-gate/evals/README.md](pr-gate/evals/README.md).
 - Changing an input means changing `action.yml`, the reusable workflow `.github/workflows/pr-gate.yml` and the README inputs table together. `test/action-yml.test.ts` checks part of this.
-- Keep the Dockerfile's OpenCode version pinned. Changing it means re-verifying `platform-notes.md`.
+- Keep the Dockerfile's OpenCode version pinned. Changing it means re-verifying the [platform notes](pr-gate/docs/platform-notes.md).
 
 ## Documentation
 
-Each fact lives in one document. Link instead of copying. User-facing behaviour goes in `pr-gate/README.md`, design intent in the spec, repository layout and release steps in the root README. Update the document that owns a fact when you change it.
+Each fact has one home. Everywhere else, link to it instead of copying.
 
-## Releases and versioning
+| Topic | Home |
+| --- | --- |
+| What `pr-gate` does and how to use it: setup, inputs, models, rules, findings, commands, permissions | [pr-gate/README.md](pr-gate/README.md) |
+| Why: goals, non-goals, decisions, rejected alternatives, security, accepted risks | [pr-gate/docs/design.md](pr-gate/docs/design.md) |
+| Verified behaviour of OpenCode and GitHub | [pr-gate/docs/platform-notes.md](pr-gate/docs/platform-notes.md) |
+| Evaluations: when, how, adding cases | [pr-gate/evals/README.md](pr-gate/evals/README.md) |
+| Repository layout, versioning, releases | [README.md](README.md) |
+| Rules for working in this repository | this file |
+| Rule texts, prompt, output schema, agent permissions | the source; do not copy them into documents |
 
-Do not push tags or move the `v<major>` tag. The release steps are in the root README, and the maintainer performs them.
+With every change:
 
-This repository is an internal collection and incubator for actions, with one shared version: a repo-wide `v<major>.<minor>.<patch>` tag releases every action. Do not introduce per-action tags. If a shared version starts to hurt, the plan is prefixed tags per action (`<action>/v1.0.0`). An action mature enough for the Marketplace moves to its own repository, because the Marketplace needs `action.yml` at the repository root. When a second action is added, extend `pr-gate-release.yml` to build every action's image and check each `action.yml` against the tag.
+- Update the home of each fact the change affects, in the same change, and remove what it makes stale, here too.
+- Document what is on the branch, not plans or history. Mark what is not verified.
+- Specs and plans of a session (for example `docs/superpowers/`) are working files. Before the work is merged, move what lasts (decisions, rejected alternatives, accepted risks, open checks) into the homes above and delete them. None may reach `main`; git history keeps them.
+- A new topic gets one home and a row in this table.
+
+## Releases
+
+Do not push tags or move the `v<major>` tag; the maintainer releases. Do not introduce per-action tags. Steps and versioning are in the [root README](README.md#releasing).
 
 ## Git
 

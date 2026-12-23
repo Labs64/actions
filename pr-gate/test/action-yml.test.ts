@@ -21,7 +21,7 @@ const EXPECTED_INPUTS = [
 ]
 
 describe('action.yml', () => {
-  it('declares exactly the spec inputs, each with a description', () => {
+  it('declares exactly the expected inputs, each with a description', () => {
     expect(Object.keys(action.inputs).sort()).toEqual([...EXPECTED_INPUTS].sort())
     for (const input of Object.values(action.inputs)) expect(input.description).toBeTruthy()
     expect(action.inputs['openrouter-api-key']?.required).toBe(false)

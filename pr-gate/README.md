@@ -4,6 +4,8 @@ A GitHub Action that checks pull requests against built-in and repository rules 
 
 The PR's diff and files are read by a hosted model (a free OpenCode model by default, or one through OpenRouter), so the code leaves GitHub. Do not use it on repositories where that is not acceptable. See [Models](#models).
 
+Why it works this way is in the [design](docs/design.md).
+
 ## Standard setup
 
 Repositories call the reusable workflow `Labs64/actions/.github/workflows/pr-gate.yml`. It holds the job, event filter, concurrency, checkout and the action step. It checks out the pull request's head commit, the commit the findings point at, into `.pr-gate/repo` in the workspace (see [Self-hosted runners](#self-hosted-runners) for why).
@@ -38,14 +40,12 @@ Triggers and permissions stay in the caller, because a called workflow cannot gr
 
 To make the gate block merges, mark its check as required in branch protection (or a ruleset). The check is named after the job, `pr-gate` (shown as `pr-gate / pr-gate` when called through the reusable workflow). With `on-error: pass` (the default), a run in which the gate itself fails, for example when the model provider is down, shows as green. When the agent failed, the summary comment says the verdict was not evaluated.
 
-More than 10 unresolved findings make the pull request a no-go: it is blocked, and the summary says to split it or rework it. New findings beyond 10 are not stored but still count, and so do reopened ones. Overrides do not lift this; the next run with 10 or fewer unresolved findings does.
-
 The workflow skips:
 
 - pull requests from forks, because they get no secrets;
 - pull requests opened by Dependabot, for the same reason.
 
-Both are skipped silently: no comment is posted, and `/pr-gate` commands on fork pull requests get no reply.
+Both are skipped silently: no comment is posted, and `/pr-gate` commands on fork pull requests get no reply. Draft pull requests are not reviewed either; the check passes, and the review starts when the pull request is marked ready.
 
 Every action input except `openrouter-api-key`, `github-token` and `path` can be passed with `with:`. Empty means the action's default:
 
@@ -173,6 +173,16 @@ User-facing changes should add an entry to CHANGELOG.md.
 ```
 
 The `rules` input can override repository rules by ID like built-in ones. A repository rule with the same ID as a built-in rule is rejected with a warning.
+
+## Findings
+
+Each finding has an ID and its own review thread, on a line or, for findings about the whole pull request, on a file. After a push the gate checks the previous findings again. It replies in the thread when a finding is updated, fixed, reopened, moved to another file or overridden, and resolves the thread when the finding is fixed.
+
+The summary comment lists all findings and is updated on every run; the job summary has the same content. Resolving a thread by hand neither closes nor overrides the finding.
+
+A run on a commit that was already reviewed reuses the stored findings and does not call the model.
+
+More than 10 unresolved findings make the pull request a no-go: it is blocked, and the summary says to split it or rework it. New findings beyond 10 are not stored but still count, and so do reopened ones. Overrides do not lift this; the next run with 10 or fewer unresolved findings does.
 
 ## Commands
 
