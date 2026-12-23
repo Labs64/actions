@@ -48,6 +48,7 @@ The rule texts the agent reads are in [`src/rules/builtin.ts`](../src/rules/buil
 - The threshold is absolute (user decision). A relative one was rejected as harder to predict.
 - A part's size is the sum of its files, and a file listed under several parts counts fully in each (user decision). This errs towards reporting. A per-part estimate from the agent was left out.
 - A finding under the threshold becomes advisory instead of being dropped.
+- A shortened summary can drop the split from the saved state. The finding then keeps the last measured size: blocking an advisory finding because its data was lost would be wrong. Accepted risk: a part that grows afterwards is not noticed.
 - A split with fewer than two parts, or with a part that names no file of the pull request, cannot be measured and keeps the rule's severity.
 
 **Test data.** Files that tests only read are skimmed, not reviewed line by line, so they do not count as size (user decision). The agent names them, because usage decides, not a folder name. The action subtracts them and downgrades the finding only when the rest is within the limit, so the agent's opinion of the size cannot do that alone. An entry that matches no file changes nothing. Excluding fixture folders by default was rejected: it misses other folders and hides their diffs from the agent. Accepted risk: code mislabelled as test data, which is why the summary lists the entries.

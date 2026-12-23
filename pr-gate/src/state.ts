@@ -111,7 +111,8 @@ function leanFixed(f: Finding): Finding {
   }
   if (f.mechanical !== undefined) lean.mechanical = f.mechanical
   if (f.smallSplit !== undefined) lean.smallSplit = f.smallSplit
-  // Needed to measure the size again on a reopen.
+  // Needed to measure the split and the size again on a reopen.
+  if (f.split !== undefined) lean.split = f.split
   if (f.testData !== undefined) lean.testData = f.testData
   if (f.sizeWithoutTestData !== undefined) lean.sizeWithoutTestData = f.sizeWithoutTestData
   if (f.fixedIn !== undefined) lean.fixedIn = f.fixedIn

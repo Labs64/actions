@@ -125,6 +125,7 @@ test('encodeState keeps fixed findings lean and open findings whole', () => {
     status: 'fixed',
     fixedIn: 'abc',
     location: { path: 'a.ts', line: 2 },
+    split: full.split,
     anchor: 'a.ts',
     thread,
     history: history.slice(-2),

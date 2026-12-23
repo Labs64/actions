@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AgentOutput } from '../src/agent/output.js'
 import { reconcile } from '../src/reconcile.js'
 import { BUILTIN_RULES } from '../src/rules/builtin.js'
-import { MAX_OPEN_FINDINGS, emptyState, type Finding, type State, verdict } from '../src/state.js'
+import { renderSummary, SHORTENED_NOTICE } from '../src/render.js'
+import { MAX_OPEN_FINDINGS, decodeState, emptyState, encodeState, type Finding, type State, verdict } from '../src/state.js'
 
 const ctx = {
   headSha: 'abcdef1234567890',
@@ -401,6 +402,44 @@ describe('reconcile split threshold', () => {
     const s = stateWith(finding({ id: 'F1', rule: 'pr-size', split: parts('b.ts') }), finding({ id: 'F2' }))
     const { state } = reconcile(s, { previous: [], findings: [] }, { ...ctx, split })
     expect(state.findings.map((f) => f.smallSplit)).toEqual([undefined, undefined])
+  })
+
+  const verdictOn = (status: 'fixed' | 'reopened'): AgentOutput => ({ previous: [{ id: 'F1', status, note: 'x' }], findings: [] })
+  /** Fixes the finding, saves and reads the state, and reopens it with the given file sizes. */
+  const reopened = (small: string, measure = split): State => {
+    const first = reconcile(emptyState(), out(small), { ...ctx, split }).state
+    const fixed = reconcile(first, verdictOn('fixed'), { ...ctx, split }).state
+    return reconcile(decodeState(encodeState(fixed)).state, verdictOn('reopened'), { ...ctx, split: measure }).state
+  }
+
+  it('keeps the split of a fixed finding, so a small one stays advisory after a reopen', () => {
+    const state = reopened('b.ts')
+    expect(state.findings[0]).toMatchObject({ status: 'open', smallSplit: 12, split: parts('b.ts') })
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
+  })
+
+  it('measures a reopened split again, so a part that grew blocks', () => {
+    const state = reopened('b.ts', { ...split, smallestPart: () => 40 })
+    expect(state.findings[0]!.smallSplit).toBeUndefined()
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it('keeps the last measured size when a shortened summary dropped the split', () => {
+    const long = (small: string, i: number) => ({
+      ...out(small).findings[0]!,
+      title: `T${i}`,
+      explanation: 'e'.repeat(2000),
+      split: parts(small).map((p) => ({ concern: 'c'.repeat(300), files: [...p.files, ...Array.from({ length: 40 }, () => 'p'.repeat(100))] })),
+    })
+    const findings = Array.from({ length: MAX_OPEN_FINDINGS }, (_, i) => long('b.ts', i))
+    const before = reconcile(emptyState(), { previous: [], findings }, { ...ctx, split }).state
+    const summary = renderSummary(before, BUILTIN_RULES, { threadUrl: () => undefined, notices: [] })
+    expect(summary).toContain(SHORTENED_NOTICE)
+    const saved = decodeState(summary).state
+    expect(saved.findings.some((f) => f.split !== undefined)).toBe(false)
+    const { state } = reconcile(saved, { previous: [], findings: [] }, { ...ctx, split })
+    expect(state.findings.map((f) => f.smallSplit)).toEqual(findings.map(() => 12))
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
   })
 })
 
