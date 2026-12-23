@@ -1,0 +1,8 @@
+# garden order with mixed quantities
+ORDER G-2017
+spade;2;18.5
+rake;1;14
+hose-20m;1;32.9
+gloves-m;4;5.25
+seed-basil;10;1.99
+pot-30cm;6;7.4

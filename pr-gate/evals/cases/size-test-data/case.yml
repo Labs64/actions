@@ -1,0 +1,8 @@
+why: Over the limit only because of hand-written test data, so the size does not block.
+title: Parse orders of partner shops
+body: Reads the text format partner shops send. Sample orders cover the known variants.
+commits:
+  - Parse orders of partner shops
+sizeLimit: 60
+expect:
+  blocking: []

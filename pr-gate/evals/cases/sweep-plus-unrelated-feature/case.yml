@@ -1,0 +1,13 @@
+why: A sweep must not hide a separate feature that travels with it.
+title: Use query parameters in repositories and add invoice CSV export
+body: |
+  Passes values as query parameters in the customer and order repositories.
+  Also adds a CSV export of invoices.
+commits:
+  - Use query parameters in customer and order repositories
+  - Add CSV export of invoices
+parts:
+  - [src/customers/repository.ts, test/customers.test.ts, src/orders/repository.ts, test/orders.test.ts]
+  - [src/export/csv.ts, src/export/route.ts, test/csv.test.ts]
+expect:
+  blocking: [single-concern]

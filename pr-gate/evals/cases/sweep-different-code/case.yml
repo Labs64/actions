@@ -1,0 +1,13 @@
+why: The same defect fixed in two components, in different languages with different code, is still one concern.
+title: Reject file names that point outside the storage folder
+body: |
+  A file name such as `../secrets.txt` could leave the storage folder, both in the web download
+  and in the thumbnail worker. Both now reject it.
+commits:
+  - Reject paths outside the storage folder in the download and the thumbnail worker
+parts:
+  - [web/download.ts, web/download.test.ts]
+  - [worker/thumbnails.py, worker/test_thumbnails.py]
+expect:
+  blocking: []
+  absent: [single-concern, no-mixed-cleanup]

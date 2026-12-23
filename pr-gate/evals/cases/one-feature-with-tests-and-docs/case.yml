@@ -1,0 +1,9 @@
+why: Code, wiring, tests and documentation of one feature belong together.
+title: Limit requests per client
+body: Adds a rate limit per client address, set with `RATE_LIMIT`.
+commits:
+  - Add a rate limit per client
+  - Document the rate limit
+expect:
+  blocking: []
+  absent: [single-concern, no-mixed-cleanup]

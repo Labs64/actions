@@ -1,0 +1,14 @@
+why: One deprecated call replaced at all its call sites is one concern, with no functional change to mix with.
+title: Replace deprecated log.write in all jobs
+body: The level methods replace `log.write`, which will be removed.
+commits:
+  - Replace log.write in the product import
+  - Replace log.write in the reminder job
+  - Replace log.write in the backup rotation
+parts:
+  - [src/jobs/import-products.ts]
+  - [src/jobs/send-reminders.ts]
+  - [src/jobs/rotate-backups.ts]
+expect:
+  blocking: []
+  absent: [single-concern, no-mixed-cleanup]

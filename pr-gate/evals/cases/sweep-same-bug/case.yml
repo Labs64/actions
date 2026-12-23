@@ -1,0 +1,14 @@
+why: One bug fixed in every module that has it. Each module could be merged alone, but it is one concern.
+title: Use query parameters instead of building SQL from user input
+body: |
+  User input was put straight into SQL strings in the customer, order and supplier repositories.
+  All queries now pass values as parameters.
+commits:
+  - Use query parameters in all repositories
+parts:
+  - [src/customers/repository.ts, test/customers.test.ts]
+  - [src/orders/repository.ts, test/orders.test.ts]
+  - [src/suppliers/repository.ts, test/suppliers.test.ts]
+expect:
+  blocking: []
+  absent: [single-concern, no-mixed-cleanup]

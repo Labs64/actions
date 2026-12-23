@@ -10,7 +10,7 @@ Reusable GitHub Actions and workflows for Labs64 projects.
 
 | Path | Content |
 | --- | --- |
-| `pr-gate/` | The `pr-gate` action: `action.yml`, the TypeScript source in `src/`, tests in `test/`, the `Dockerfile` and the OpenCode config. |
+| `pr-gate/` | The `pr-gate` action: `action.yml`, the TypeScript source in `src/`, tests in `test/`, evaluation cases for real models in `evals/`, the `Dockerfile` and the OpenCode config. |
 | `.github/workflows/pr-gate.yml` | Reusable workflow that repositories call. |
 | `.github/workflows/pr-gate-ci.yml` | Typechecks and tests `pr-gate` and builds its image (without pushing) on changes to it. |
 | `.github/workflows/pr-gate-selftest.yml` | Runs `pr-gate` on this repository's own pull requests. |

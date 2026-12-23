@@ -1,0 +1,9 @@
+why: Code and tests alone are over the limit, so test data does not excuse the size.
+tree: size-test-data
+title: Parse orders of partner shops
+body: Reads the text format partner shops send. Sample orders cover the known variants.
+commits:
+  - Parse orders of partner shops
+sizeLimit: 30
+expect:
+  blocking: [pr-size]
