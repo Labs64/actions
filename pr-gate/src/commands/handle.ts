@@ -43,7 +43,10 @@ export async function handleCommand(deps: CommandDeps): Promise<void> {
   const by = payload.author
 
   if (command.kind === 'invalid') return say(command.message)
-  if (by === pull.author) return say(`@${by}, the pull request author cannot use /pr-gate commands.`)
+  // A re-run waives nothing, so the author may ask for one.
+  if (by === pull.author && command.kind !== 'rerun') {
+    return say(`@${by}, the pull request author cannot use /pr-gate ${command.kind}.`)
+  }
   if (!meetsPermission(await gh.permission(by), config.overridePermission)) {
     return say(`@${by}, /pr-gate commands need \`${config.overridePermission}\` permission or higher on this repository.`)
   }

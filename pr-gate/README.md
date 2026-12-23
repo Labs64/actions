@@ -187,7 +187,7 @@ Comment on the PR (or reply in a finding thread) with:
 
 - Finding IDs (`F1`, `F2`, ...) are shown in the summary comment and in each thread, and stay the same across pushes.
 - In a reply inside a finding thread the target can be left out: `/pr-gate override: reason` overrides that finding.
-- Allowed: users with at least `override-permission` on the repository, and never the PR author. Others get a reply saying the command was ignored.
+- Allowed: users with at least `override-permission` on the repository. The PR author may use only `rerun`, so nobody waives findings on their own PR. Others get a reply saying the command was ignored.
 - Overrides are recorded in the summary comment with user, reason and time. Overridden findings are still reported, as advisory. A rule override lasts for the life of the PR; a finding override stays on its finding until revoked or fixed. Fixing a finding clears its override, so if the finding is later reopened it is blocking again.
 - A command may land while a gate run is in progress. The gate keeps every override added, changed or revoked by a command during its run; a `/pr-gate rerun` sent then is answered with a request to send it again after the run finishes.
 - After an override or revoke the action re-runs the latest gate run for the PR's head commit. That re-run reuses stored findings and makes no model call, which turns the check green or red.

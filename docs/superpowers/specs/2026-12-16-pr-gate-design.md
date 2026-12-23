@@ -319,8 +319,9 @@ real GitHub account named `pr-gate` gets notified.
   revoked or the finding is fixed. A rule override also applies to new findings
   of that rule.
 - Who may: users with at least the permission in input `override-permission`
-  (default `write`), and never the PR author. Others get a reply explaining why
-  the command was ignored.
+  (default `write`). The PR author may use only `rerun`: it waives nothing,
+  while an override would let them pass their own PR. Others get a reply
+  explaining why the command was ignored.
 - An override is recorded in the summary comment state with user, reason and
   time, and shown in the summary ("overridden by @user: reason"). A rule
   override sticks for the life of the PR, across new pushes, until revoked; a

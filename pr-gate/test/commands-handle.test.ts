@@ -148,10 +148,33 @@ describe('handleCommand', () => {
     expect(t.written).toEqual([])
   })
 
-  it('rejects the pull request author', async () => {
+  it('rejects revoke from the pull request author', async () => {
+    const t = setup()
+    await t.run('/pr-gate revoke F1', { author: 'dev' })
+    expect(t.to('replyToComment')[0]![3]).toBe('@dev, the pull request author cannot use /pr-gate revoke.')
+    expect(t.written).toEqual([])
+    expect(t.names()).not.toContain('rerunLatestGateRun')
+  })
+
+  it('lets the pull request author re-run the gate', async () => {
+    const t = setup()
+    await t.run('/pr-gate rerun', { author: 'dev' })
+    expect(t.lastState().forceRerun).toBe(true)
+    expect(t.to('rerunLatestGateRun')).toEqual([[55, HEAD]])
+  })
+
+  it('rejects a re-run from an author without enough permission', async () => {
+    const t = setup({ role: 'read' })
+    await t.run('/pr-gate rerun', { author: 'dev' })
+    expect(t.to('replyToComment')[0]![3]).toContain('need `write` permission')
+    expect(t.written).toEqual([])
+    expect(t.names()).not.toContain('rerunLatestGateRun')
+  })
+
+  it('rejects override from the pull request author', async () => {
     const t = setup()
     await t.run('/pr-gate override F1: ok', { author: 'dev' })
-    expect(t.to('replyToComment')[0]![3]).toBe('@dev, the pull request author cannot use /pr-gate commands.')
+    expect(t.to('replyToComment')[0]![3]).toBe('@dev, the pull request author cannot use /pr-gate override.')
     expect(t.written).toEqual([])
     expect(t.names()).not.toContain('permission')
   })
