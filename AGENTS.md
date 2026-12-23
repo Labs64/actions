@@ -48,3 +48,4 @@ This repository is an internal collection and incubator for actions, with one sh
 - Commit messages are a single line, in the imperative, saying what changed and why. No body.
 - Never add `Co-Authored-By` or "Generated with Claude Code" lines to commits or pull request descriptions.
 - Commit or push only when asked.
+- Update a pull request branch by rebasing it on its base, not by merging the base in, and push with `--force-with-lease`. When a stacked pull request's parent was squash-merged, drop the parent's commits in the rebase. Do not rewrite a branch that someone else has pushed to.
