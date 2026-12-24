@@ -67,7 +67,7 @@ function parseRules(value: string | undefined): Map<string, RuleSetting> {
   return settings
 }
 
-export const DEFAULT_MODEL = 'opencode/subq-savant-1.4-free'
+export const DEFAULT_MODEL = 'opencode/deepseek-v4.1-flash-free'
 
 /** `opencode/` models are free and need no key; `openrouter/` models need the OpenRouter key. */
 function model(env: Env): string {

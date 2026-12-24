@@ -5,7 +5,7 @@ const base = { PRGATE_OPENROUTER_API_KEY: 'k', PRGATE_GITHUB_TOKEN: 't', GITHUB_
 
 test('defaults', () => {
   const c = readConfig(base)
-  expect(c.model).toBe('opencode/subq-savant-1.4-free')
+  expect(c.model).toBe('opencode/deepseek-v4.1-flash-free')
   expect(c.rulesFile).toBe('.github/pr-gate-rules.md')
   expect(c.sizeLimit).toBe(400)
   expect(c.timeoutMinutes).toBe(10)
