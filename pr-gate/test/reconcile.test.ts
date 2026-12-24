@@ -485,3 +485,92 @@ describe('test data in a size finding', () => {
     expect(verdict(state, BUILTIN_RULES)).toBe('fail')
   })
 })
+
+describe('one open size finding', () => {
+  const big = (id: string, over: Partial<Finding> = {}) => finding({ id, rule: 'pr-size', title: `Big ${id}`, ...over })
+  const again = (over: Partial<AgentOutput['findings'][number]> = {}) => ({ rule: 'pr-size', title: 'Again', explanation: 'New', anchor: 'b.ts', ...over })
+  const out = (...findings: AgentOutput['findings']): AgentOutput => ({ previous: [], findings })
+  const o = { by: 'bob', reason: 'fine', at: 't' }
+  const openIds = (s: State) => s.findings.filter((f) => f.status === 'open').map((f) => f.id)
+
+  it('folds a repeated size finding into the open one, without a new ID or comment', () => {
+    const { state, actions } = reconcile(stateWith(big('F1')), out(again()), ctx)
+    expect(state.findings).toEqual([big('F1')])
+    expect(state.nextId).toBe(2)
+    expect(actions).toEqual([])
+  })
+
+  it('keeps the override of the open one', () => {
+    const { state } = reconcile(stateWith(big('F1', { override: o })), out(again()), ctx)
+    expect(state.findings).toHaveLength(1)
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
+  })
+
+  it('stores only one of several new size findings, blocking when one of them is not mechanical', () => {
+    for (const pair of [[again({ mechanical: true }), again()], [again(), again({ mechanical: true })]]) {
+      const { state, actions } = reconcile(emptyState(), out(...pair), ctx)
+      expect(openIds(state)).toEqual(['F1'])
+      expect(actions.filter((a) => a.kind === 'open')).toHaveLength(1)
+      expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+    }
+  })
+
+  it('blocks again with the new reason when a mechanical size is reported as real', () => {
+    const { state, actions } = reconcile(stateWith(big('F1', { mechanical: true })), out(again()), ctx)
+    expect(state.findings[0]).toMatchObject({ id: 'F1', title: 'Again', explanation: 'New' })
+    expect(state.findings[0]!.history.at(-1)!.kind).toBe('updated')
+    expect(actions).toEqual([{ kind: 'reply', id: 'F1', text: 'Updated in abcdef1: the size is no longer mechanical.' }])
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it('does not turn a blocking size advisory', () => {
+    const { state } = reconcile(stateWith(big('F1')), out(again({ mechanical: true })), ctx)
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+  })
+
+  it('takes over newly named test data and keeps the known test data without any', () => {
+    const measured = { ...ctx, linesWithoutTestData: (t: string[]) => (t.includes('test/data/') ? 500 : 900) }
+    const named = reconcile(stateWith(big('F1')), out(again({ testData: ['test/data/'] })), measured).state
+    expect(named.findings[0]).toMatchObject({ testData: ['test/data/'], sizeWithoutTestData: 500 })
+    expect(reconcile(named, out(again()), measured).state.findings[0]!.sizeWithoutTestData).toBe(500)
+  })
+
+  it('merges saved duplicates into the oldest, even without agent output', () => {
+    const { state, actions } = reconcile(stateWith(big('F1', { mechanical: true }), big('F2'), big('F3')), null, ctx)
+    expect(openIds(state)).toEqual(['F1'])
+    expect(verdict(state, BUILTIN_RULES)).toBe('fail')
+    expect(state.findings[0]).toMatchObject({ title: 'Big F2' })
+    expect(actions).toContainEqual({ kind: 'reply', id: 'F2', text: 'Merged into F1: a pull request has one size.' })
+    expect(actions).toContainEqual({ kind: 'resolve', id: 'F3' })
+  })
+
+  it('merges saved duplicates into an overridden one, so the accepted size stays accepted', () => {
+    const { state } = reconcile(stateWith(big('F1'), big('F2', { override: o })), null, ctx)
+    expect(openIds(state)).toEqual(['F2'])
+    expect(state.findings[1]!.override).toEqual(o)
+    expect(verdict(state, BUILTIN_RULES)).toBe('pass')
+  })
+
+  it('merges a reopened size finding into the open one', () => {
+    const s = stateWith(big('F1', { status: 'fixed', fixedIn: 'x' }), big('F2'))
+    const { state } = reconcile(s, { previous: [{ id: 'F1', status: 'reopened', note: 'n' }], findings: [] }, ctx)
+    expect(openIds(state)).toEqual(['F1'])
+  })
+
+  it('stores a new one when the open one is reported fixed', () => {
+    const { state } = reconcile(stateWith(big('F1')), { previous: [{ id: 'F1', status: 'fixed', note: 'n' }], findings: [again()] }, ctx)
+    expect(openIds(state)).toEqual(['F2'])
+  })
+
+  it('does not count a repeated size finding against the limit of open findings', () => {
+    const others = Array.from({ length: MAX_OPEN_FINDINGS - 1 }, (_, i) => finding({ id: `F${i + 2}` }))
+    const { state } = reconcile(stateWith(big('F1'), ...others), out(again()), ctx)
+    expect(state.overflow).toBeUndefined()
+  })
+
+  it('leaves duplicates of an inactive rule and of other rules alone', () => {
+    const rules = BUILTIN_RULES.filter((r) => r.id !== 'pr-size')
+    expect(openIds(reconcile(stateWith(big('F1'), big('F2')), null, { ...ctx, rules }).state)).toEqual(['F1', 'F2'])
+    expect(openIds(reconcile(stateWith(finding(), finding({ id: 'F2' })), null, ctx).state)).toEqual(['F1', 'F2'])
+  })
+})

@@ -63,6 +63,7 @@ The schema is in [`src/agent/output.ts`](../src/agent/output.ts), the instructio
 - Findings for unknown or disabled rules are dropped.
 - An open finding the agent does not mention stays open, so none disappears silently.
 - A `fixed` verdict must say what fixed it.
+- Only one `pr-size` finding is open, because a pull request has one size. A repeated one is merged into the open one, which keeps its ID and override; otherwise an accepted size would block again under a new ID. The merge can end "mechanical" but not set it, so a contradictory answer blocks. Duplicates in a saved state are merged the same way, and their threads say into which finding.
 - At most 10 findings are unresolved at a time (user decision). The rest are only counted.
 - Long texts are shortened, not rejected, and the summary is shortened in steps to stay within GitHub's comment limit. The last step saves the state without fixed findings.
 - The diff in the prompt is cut at a fixed size; the agent can read the remaining files from the checkout.
