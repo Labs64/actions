@@ -93,6 +93,32 @@ export function reconcile(
     }
   }
 
+  // A pull request has one size, so only one size finding is open. A repeated one can end
+  // "mechanical", but not set it. Its test data is taken over, because the action measures it.
+  const absorbSize = (into: Finding, from: Pick<Finding, 'title' | 'explanation' | 'mechanical' | 'testData'>): void => {
+    if (from.testData !== undefined) into.testData = [...from.testData]
+    if (into.mechanical !== true || from.mechanical === true) return
+    delete into.mechanical
+    into.title = from.title
+    into.explanation = from.explanation
+    const text = `Updated in ${sha7}: the size is no longer mechanical.`
+    into.history.push(entry('updated', text))
+    // A finding opened in this run has no thread yet; its comment is written from the final text.
+    if (byId.has(into.id)) actions.push({ kind: 'reply', id: into.id, text })
+  }
+  const openSizes = (): Finding[] => findings.filter((f) => f.rule === 'pr-size' && f.status === 'open')
+  const mergeSizes = (): void => {
+    if (!ctx.rules.some((r) => r.id === 'pr-size')) return
+    const open = openSizes()
+    // An overridden one stays, because the override accepted this pull request's size.
+    const kept = open.find((f) => f.override !== undefined) ?? open[0]
+    for (const f of open) {
+      if (kept === undefined || f === kept) continue
+      absorbSize(kept, f)
+      markFixed(f, `Merged into ${kept.id}: a pull request has one size.`)
+    }
+  }
+
   let nextId = s.nextId
   let overflow = 0
   if (out !== null) {
@@ -105,7 +131,10 @@ export function reconcile(
       if (f === undefined || autoFixed.has(f.id)) continue
       applyVerdict(f, v)
     }
+  }
+  mergeSizes()
 
+  if (out !== null) {
     const activeRules = new Set(ctx.rules.map((r) => r.id))
     const keep = (n: NewFinding): boolean => {
       if (!activeRules.has(n.rule)) return false
@@ -114,6 +143,11 @@ export function reconcile(
     }
     let open = findings.filter((f) => f.status === 'open' && activeRules.has(f.rule)).length
     for (const n of out.findings.filter(keep)) {
+      const size = n.rule === 'pr-size' ? openSizes()[0] : undefined
+      if (size !== undefined) {
+        absorbSize(size, n)
+        continue
+      }
       if (open >= MAX_OPEN_FINDINGS) {
         overflow++
         continue
