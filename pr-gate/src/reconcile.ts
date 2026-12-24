@@ -141,7 +141,9 @@ export function reconcile(
   if (ctx.split !== undefined) {
     for (const f of findings) {
       if (f.status !== 'open' || f.rule !== 'single-concern') continue
-      const lines = f.split === undefined ? undefined : ctx.split.smallestPart(f.split)
+      // Without its split, which a shortened summary drops, a finding keeps the last measured size.
+      if (f.split === undefined) continue
+      const lines = ctx.split.smallestPart(f.split)
       if (lines !== undefined && lines < ctx.split.minLines) f.smallSplit = lines
       else delete f.smallSplit
     }
