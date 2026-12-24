@@ -114,7 +114,7 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 | Input | Default | Meaning |
 |-------|---------|---------|
 | `openrouter-api-key` | empty | OpenRouter API key, from a repository or org secret. Required only for `openrouter/` models. |
-| `model` | `opencode/subq-savant-1.4-free` | OpenCode model ID, `<provider>/<model>`: `opencode/<model>` (free, no key) or `openrouter/<model>` (needs `openrouter-api-key`). |
+| `model` | `opencode/deepseek-v4.1-flash-free` | OpenCode model ID, `<provider>/<model>`: `opencode/<model>` (free, no key) or `openrouter/<model>` (needs `openrouter-api-key`). |
 | `github-token` | `${{ github.token }}` | Token for reading the pull request and posting comments. |
 | `rules` | empty | Per-rule overrides, one per line: `<id>: off \| blocking \| advisory`. Unlisted rules keep their defaults. |
 | `rules-file` | `.github/pr-gate-rules.md` | Path to extra rules in the target repository. A missing file is not an error. |
@@ -128,11 +128,11 @@ Only the workflow's `GITHUB_TOKEN` is supported as `github-token`. The gate reco
 
 ## Models
 
-The default model, `opencode/subq-savant-1.4-free`, is one of the free models OpenCode offers out of the box. It needs no key.
+The default model, `opencode/deepseek-v4.1-flash-free`, is one of the free models OpenCode offers out of the box. It needs no key.
 
-OpenCode offers free models for a limited time and can withdraw them. A withdrawn model fails every run with "Model unavailable", and under `on-error: pass` (the default) that run shows as green, so the gate silently stops checking. To avoid this, pin a model of your choice in `model:` and keep it up to date.
+OpenCode offers free models for a limited time and can withdraw them. A withdrawn model fails every run with "Model unavailable". Free models also have a usage limit, and a run over it fails with "Free usage limit reached". Under `on-error: pass` (the default) such a run shows as green, although nothing was reviewed. Where the gate matters, set an `openrouter/` model in `model:` and keep it up to date.
 
-Data handling: the default model's provider does not train on requests, but retains them for misuse review.
+Data handling: according to [OpenCode](https://opencode.ai/docs/console/models/) (read 2026-12-23), the default model's provider retains no requests and does not train on them. Other free models have other terms, and some use requests to improve the model.
 
 With an `openrouter/` model, the agent's requests in a normal run go to that model only. The session-title request that OpenCode would send to a second model is disabled, and CI checks it ([platform notes](docs/platform-notes.md#requests-to-other-models-verified-2026-12-18-opencode-v251)). OpenRouter then routes the request to a provider that serves the model.
 

@@ -10,8 +10,15 @@ Results of the platform checks the [pr-gate design](design.md) depends on, verif
   prompt piped on stdin; `OPENROUTER_API_KEY` is in the environment only for
   `openrouter/` models. Free `opencode/` models (`opencode models` lists
   `opencode/big-pickle`, `opencode/muse-ember-1.1-free`,
-  `opencode/subq-savant-1.4-free`, ...) answer with no key and read the
-  workspace (verified in the pinned image). With no
+  `opencode/deepseek-v4.1-flash-free`, ...) answer with no key and read the
+  workspace (verified in the pinned image with an earlier default model).
+  `opencode/deepseek-v4.1-flash-free` answered the evaluations with no key
+  (2026-12-23, pinned CLI outside the image); the permission checks below were
+  not repeated with it. OpenCode can withdraw free models:
+  `opencode/subq-savant-1.4-free`, used in some checks below, has failed with
+  `provider.no-route` since 2026-12-23. Over the free usage limit a run fails
+  with `provider.free-limit` (status 429); one such error asked to wait about an
+  hour (`retryAfterMs`). The limit itself is not known. With no
   message argument and a non-TTY stdin, `opencode run` reads the message from
   stdin until EOF (OpenCode docs/source: `packages/cli/src/run/run.ts`,
   `readStdin()` / `mergeInput()`). The prompt is not passed as an argument:

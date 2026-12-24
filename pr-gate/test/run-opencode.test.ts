@@ -106,13 +106,13 @@ console.log(JSON.stringify({ type: 'text', part: { text: 'ok' } }))
     const saved = process.env.OPENROUTER_API_KEY
     process.env.OPENROUTER_API_KEY = 'sk-or-from-runner'
     try {
-      expect(await runAgent('p', { ...opts(), model: 'opencode/subq-savant-1.4-free', apiKey: undefined })).toBe('ok')
+      expect(await runAgent('p', { ...opts(), model: 'opencode/deepseek-v4.1-flash-free', apiKey: undefined })).toBe('ok')
     } finally {
       if (saved === undefined) delete process.env.OPENROUTER_API_KEY
       else process.env.OPENROUTER_API_KEY = saved
     }
     const call = JSON.parse(await readFile(join(dir, 'call.json'), 'utf8'))
-    expect(call.args).toEqual(['run', '--format', 'json', '--model', 'opencode/subq-savant-1.4-free'])
+    expect(call.args).toEqual(['run', '--format', 'json', '--model', 'opencode/deepseek-v4.1-flash-free'])
     expect('OPENROUTER_API_KEY' in call.env).toBe(false)
   })
 
