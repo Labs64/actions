@@ -34,5 +34,6 @@ Create `cases/<name>/` with the files before the pull request in `base/`, the ad
 
 - `why` says what the case guards. The model does not see it, nor the case name.
 - `parts` groups the changed files into the split a reviewer could propose, whether right or wrong. Each part needs at least 30 changed lines, because the threshold would otherwise turn a wrong finding into an advisory one.
+- `previous` lists the findings of earlier reviews, which makes the case a follow-up run. They get the IDs `F1`, `F2` and so on, and `expect.previous` gives the status each must have afterwards.
 - `expect.blocking` lists exactly the rules that must block. `expect.absent` lists rules that must not even be advisory.
 - A wrong verdict on a real pull request is a good source: reduce it to a small case first, without private code.

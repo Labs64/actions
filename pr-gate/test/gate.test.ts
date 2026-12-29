@@ -74,7 +74,6 @@ interface FakeOptions {
   files?: PrFile[]
   /** Bodies returned by successive findSummaryComment calls; the last one repeats. */
   summaries?: (string | null)[]
-  compare?: PrFile[] | 'rewritten'
   replies?: Map<number, { author: string; body: string; at: string }[]>
   permissions?: Record<string, RepoRole>
   openThread?: (target: { path: string; line?: number }) => ThreadRef | null
@@ -97,10 +96,6 @@ function fakeGh(o: FakeOptions = {}) {
     async listFiles(n) {
       record('listFiles', [n])
       return o.files ?? files
-    },
-    async compare(base, head) {
-      record('compare', [base, head])
-      return o.compare ?? []
     },
     async findSummaryComment(n) {
       record('findSummaryComment', [n])
@@ -212,8 +207,6 @@ describe('runGate first run', () => {
     })
     const prompt = t.prompt()
     expect(prompt).not.toContain('## Previous findings')
-    expect(prompt).not.toContain('## Changes since last review')
-    expect(t.called('compare')).toEqual([])
 
     expect(t.called('openThread')).toHaveLength(1)
     const state = t.savedState()
@@ -333,7 +326,6 @@ describe('runGate same head SHA', () => {
     const result = await t.run()
     expect(t.runAgent).not.toHaveBeenCalled()
     expect(t.called('openThread')).toEqual([])
-    expect(t.called('compare')).toEqual([])
     expect(result.verdict).toBe('pass')
     expect(t.savedState()).toEqual(reviewed)
     expect(t.log.info).toHaveBeenCalled()
@@ -349,8 +341,6 @@ describe('runGate same head SHA', () => {
     const t = setup({ summaries: [encodeState({ ...reviewed, forceRerun: true })] })
     await t.run()
     expect(t.runAgent).toHaveBeenCalledTimes(1)
-    // Same SHA as last reviewed: nothing to compare against.
-    expect(t.called('compare')).toEqual([])
     expect(t.savedState().forceRerun).toBeUndefined()
   })
 })
@@ -362,10 +352,9 @@ describe('runGate follow-up run', () => {
     findings: [finding('F1', { thread: thread(10) }), finding('F2', { rule: 'single-concern' })],
   })
 
-  it('compares since the last review and passes replies with canOverride', async () => {
+  it('gives the agent the previous findings, the replies and the full diff', async () => {
     const t = setup({
       summaries: [encodeState(previous)],
-      compare: [{ path: 'src/a.ts', additions: 1, deletions: 0, patch: '@@ +x' }],
       replies: new Map([
         [
           10,
@@ -381,7 +370,6 @@ describe('runGate follow-up run', () => {
     })
     await t.run()
 
-    expect(t.called('compare')).toEqual([[LAST, HEAD]])
     expect(t.called('threadReplies')).toEqual([[7, [10]]])
     expect(t.called('permission')).toEqual([['alice'], ['bob']])
     const prompt = t.prompt()
@@ -391,16 +379,9 @@ describe('runGate follow-up run', () => {
     expect(prompt).toContain('@alice (may override):')
     expect(prompt).toContain('@bob:\n')
     expect(prompt).not.toContain('@bob (may override)')
-    expect(prompt).toContain(`Changes since the last reviewed commit (${LAST})`)
+    expect(prompt).toContain('## Full diff')
+    expect(prompt).not.toContain(LAST)
     expect(t.savedState().lastReviewedSha).toBe(HEAD)
-  })
-
-  it('tells the agent when the history was rewritten and continues', async () => {
-    const t = setup({ summaries: [encodeState(previous)], compare: 'rewritten' })
-    const result = await t.run()
-    expect(t.prompt()).toContain('The branch history was rewritten')
-    expect(t.savedState().lastReviewedSha).toBe(HEAD)
-    expect(result.verdict).toBe('fail')
   })
 
   it('replies and resolves when the agent reports a finding fixed', async () => {
@@ -968,11 +949,10 @@ describe('runGate reset', () => {
       replies: new Map([[10, [{ author: 'dev', body: 'Please drop this', at: NOW }]]]),
     })
     await t.run()
-    for (const s of ['F1', 'Title F', 'Explanation F', 'Please drop this', '## Previous findings', '## Changes since', LAST]) {
+    for (const s of ['F1', 'Title F', 'Explanation F', 'Please drop this', '## Previous findings', LAST]) {
       // The output format shows sample IDs, so only the part before it counts.
       expect(t.prompt().split('## Output format')[0]).not.toContain(s)
     }
-    expect(t.called('compare')).toEqual([])
     expect(t.called('threadReplies')).toEqual([])
   })
 

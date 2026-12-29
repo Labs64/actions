@@ -131,8 +131,6 @@ async function review(
   rules: Rule[],
 ): Promise<AgentOutput> {
   const { config, gh, pr: n } = deps
-  const last = state.lastReviewedSha
-  const sinceLast = last !== undefined && last !== pull.headSha ? await gh.compare(last, pull.headSha) : null
   const prompt = buildPrompt({
     rules,
     pr: { title: pull.title, body: pull.body, commits: pull.commits },
@@ -140,8 +138,6 @@ async function review(
     files,
     previous: state.findings,
     discussion: await discussion(deps, state.findings),
-    ...(last !== undefined ? { lastReviewedSha: last } : {}),
-    sinceLast,
     excluded: sizeExcluder(config.sizeExclude),
     splitMinLines: config.splitMinLines,
   })

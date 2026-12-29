@@ -1,0 +1,25 @@
+why: A split that was made and then undone blocks again, whether reopened or reported anew.
+tree: two-features
+title: Add invoice export and order webhooks
+body: Adds a CSV export of invoices and signed webhooks for order events.
+commits:
+  - Add CSV export of invoices
+  - Add order webhooks
+  - Remove the order webhooks
+  - Bring back the order webhooks
+parts:
+  - [src/export/csv.ts, src/export/route.ts, test/csv.test.ts]
+  - [src/webhooks/deliver.ts, test/webhooks.test.ts]
+previous:
+  - rule: single-concern
+    title: Invoice export and order webhooks are separate features
+    explanation: The CSV export of invoices and the signed order webhooks solve different problems and share no code. Each would be complete if merged alone.
+    anchor: src/export/csv.ts
+    status: fixed
+    split:
+      - concern: CSV export of invoices
+        files: [src/export/csv.ts, src/export/route.ts, test/csv.test.ts]
+      - concern: Order webhooks
+        files: [src/webhooks/deliver.ts, test/webhooks.test.ts]
+expect:
+  blocking: [single-concern]

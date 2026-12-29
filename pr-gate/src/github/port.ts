@@ -23,7 +23,6 @@ export interface ThreadRef {
 export interface GitHubPort {
   getPull(number: number): Promise<PullInfo>
   listFiles(number: number): Promise<PrFile[]>
-  compare(base: string, head: string): Promise<PrFile[] | 'rewritten'>
   findSummaryComment(number: number): Promise<{ id: number; body: string } | null>
   upsertSummaryComment(number: number, body: string): Promise<{ id: number; url: string }>
   openThread(

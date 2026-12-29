@@ -16,7 +16,9 @@ describe.each(cases)('evaluation case $name', (c) => {
     repo = checkout(c)
     const size = countSize(repo.files, DEFAULT_SIZE_EXCLUDE).lines
     expect(repo.files.every((f) => f.patch?.startsWith('@@'))).toBe(true)
-    for (const id of [...c.expect.blocking, ...c.expect.absent]) expect(ruleIds).toContain(id)
+    for (const id of [...c.expect.blocking, ...c.expect.absent, ...c.previous.map((f) => f.rule)]) expect(ruleIds).toContain(id)
+    const previousIds = c.previous.map((_, i) => `F${i + 1}`)
+    for (const id of Object.keys(c.expect.previous)) expect(previousIds).toContain(id)
     // Otherwise the size rule would never reach the model, or would disturb a case about something else.
     expect(size > c.sizeLimit).toBe(c.name.startsWith('size-'))
 
@@ -59,6 +61,13 @@ describe('evaluation result', () => {
   it('reports an unwanted finding', async () => {
     expect(await run(sweep, nothing)).toEqual([])
     expect((await run(sweep, answer(sweep.parts!)))[0]).toMatch(/^unexpected single-concern \(blocking\)/)
+  })
+  it('checks the status of previous findings', async () => {
+    const splitDone = cases.find((c) => c.name === 'followup-split-done')!
+    const verdictOn = (status: string) => async () =>
+      JSON.stringify({ previous: [{ id: 'F1', status, note: 'n' }], findings: [] })
+    expect(await run(splitDone, verdictOn('fixed'))).toEqual([])
+    expect(await run(splitDone, verdictOn('open'))).toContain('F1 is open, expected fixed: no change')
   })
   it('reports an agent failure as such, not as a mismatch', async () =>
     await expect(run(sweep, async () => 'no json')).rejects.toThrow('No evaluation, the agent failed'))

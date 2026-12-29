@@ -3,7 +3,7 @@ import { DEFAULT_SIZE_EXCLUDE } from '../src/config.js'
 import { runGate } from '../src/gate.js'
 import type { GitHubPort } from '../src/github/port.js'
 import { BUILTIN_RULES } from '../src/rules/builtin.js'
-import { decodeState, effectiveSeverity, type Finding } from '../src/state.js'
+import { decodeState, effectiveSeverity, emptyState, encodeState, type Finding } from '../src/state.js'
 import { checkout, type EvalCase } from './case.js'
 
 export const SPLIT_MIN_LINES = 30
@@ -13,12 +13,26 @@ export interface EvalResult {
   findings: (Finding & { severity: string })[]
 }
 
+/** The summary an earlier review of another commit left behind; null for a first review. */
+function earlierSummary(c: EvalCase): string | null {
+  if (c.previous.length === 0) return null
+  const sha = 'b'.repeat(40)
+  const findings = c.previous.map((f, i): Finding => ({
+    ...f,
+    id: `F${i + 1}`,
+    history: [],
+    ...(f.status === 'fixed' ? { fixedIn: sha } : {}),
+  }))
+  return encodeState({ ...emptyState(), lastReviewedSha: sha, nextId: findings.length + 1, findings })
+}
+
 /** Runs the whole gate on a case with the real agent; only GitHub is replaced. */
 export async function runCase(
   c: EvalCase,
   opts: { model: string; apiKey: string | undefined; timeoutMinutes: number; agent?: typeof runAgent },
 ): Promise<EvalResult> {
   const repo = checkout(c)
+  const earlier = earlierSummary(c)
   let summary = ''
   const unexpected = (name: string) => () => {
     throw new Error(`Evaluation called ${name} unexpectedly`)
@@ -36,14 +50,13 @@ export async function runCase(
       commits: c.commits,
     }),
     listFiles: async () => repo.files,
-    findSummaryComment: async () => null,
+    findSummaryComment: async () => (earlier === null ? null : { id: 1, body: earlier }),
     upsertSummaryComment: async (_number, body) => {
       summary = body
       return { id: 1, url: '' }
     },
     openThread: async () => null,
     threadUrl: () => '',
-    compare: unexpected('compare'),
     replyInThread: unexpected('replyInThread'),
     setResolved: unexpected('setResolved'),
     threadReplies: unexpected('threadReplies'),
@@ -93,13 +106,18 @@ export function mismatches(c: EvalCase, r: EvalResult): string[] {
     const split = (f.split ?? []).map((p) => `${p.concern} [${p.files.join(', ')}]`).join(' | ')
     return `${f.rule} (${f.severity}): ${f.title} - ${f.explanation}${split ? ` Split: ${split}` : ''}`
   }
-  const blocking = r.findings.filter((f) => f.severity === 'blocking')
+  const open = r.findings.filter((f) => f.status === 'open')
+  const blocking = open.filter((f) => f.severity === 'blocking')
   for (const rule of c.expect.blocking) {
     if (!blocking.some((f) => f.rule === rule)) out.push(`missing blocking ${rule}`)
   }
   for (const f of blocking) if (!c.expect.blocking.includes(f.rule)) out.push(`unexpected ${describe(f)}`)
-  for (const f of r.findings) {
+  for (const f of open) {
     if (f.severity !== 'blocking' && c.expect.absent.includes(f.rule)) out.push(`unexpected ${describe(f)}`)
+  }
+  for (const [id, status] of Object.entries(c.expect.previous)) {
+    const f = r.findings.find((p) => p.id === id)
+    if (f?.status !== status) out.push(`${id} is ${f?.status ?? 'gone'}, expected ${status}: ${f?.history.at(-1)?.text ?? 'no change'}`)
   }
   // A blocking split has to separate the parts, or the author gets a useless plan.
   for (const f of blocking) {
