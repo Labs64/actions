@@ -23,7 +23,6 @@ const base = (over: Partial<PromptInput> = {}): PromptInput => ({
   files: [{ path: 'src/a.ts', additions: 3, deletions: 1, patch: '@@ -1 +1 @@\n-a\n+b' }],
   previous: [],
   discussion: new Map(),
-  sinceLast: null,
   maxDiffChars: 200_000,
   ...over,
 })
@@ -85,17 +84,6 @@ describe('buildPrompt', () => {
     expect(buildPrompt(base())).not.toContain('## Previous findings')
   })
 
-  it('handles sinceLast states', () => {
-    expect(buildPrompt(base({ lastReviewedSha: 'abc', sinceLast: 'rewritten' }))).toContain('history was rewritten')
-    const p = buildPrompt(
-      base({ lastReviewedSha: 'abc', sinceLast: [{ path: 'src/b.ts', additions: 1, deletions: 0, patch: '+new line' }] }),
-    )
-    expect(p).toContain('## Changes since last review')
-    expect(p).toContain('+new line')
-    expect(buildPrompt(base({ lastReviewedSha: 'abc', sinceLast: null }))).not.toContain('## Changes since last review')
-    expect(buildPrompt(base({ sinceLast: 'rewritten' }))).not.toContain('history was rewritten')
-  })
-
   it('shows the output schema', () => {
     const p = buildPrompt(base())
     expect(p).toContain('"previous"')
@@ -123,7 +111,7 @@ describe('buildPrompt', () => {
       { path: 'yarn.lock', additions: 900, deletions: 20, patch: 'LOCK-PATCH' },
     ]
     const excluded = (f: { path: string }) => f.path === 'yarn.lock'
-    const p = buildPrompt(base({ files, excluded, lastReviewedSha: 'abc', sinceLast: files }))
+    const p = buildPrompt(base({ files, excluded }))
     expect(p).toContain('- yarn.lock (excluded from size; patch omitted)')
     expect(p).not.toContain('LOCK-PATCH')
     expect(p).not.toContain('### yarn.lock')

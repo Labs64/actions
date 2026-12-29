@@ -70,7 +70,9 @@ The schema is in [`src/agent/output.ts`](../src/agent/output.ts), the instructio
 
 ## Follow-up runs
 
-The agent does not start over after a push. It gets all previous findings, the replies in their threads, the diff since the last reviewed commit and the full diff, and gives a verdict on each previous finding. Findings keep their ID, so overrides stay on them and no fingerprint matching is needed. Fixed findings are included so the agent can report one that came back. After a force-push, or when GitHub's comparison may be incomplete, the incremental diff is left out and the agent is told so.
+The agent does not start over after a push. It gets all previous findings, the replies in their threads and the full diff, and gives a verdict on each previous finding. Findings keep their ID, so overrides stay on them and no fingerprint matching is needed. Fixed findings are included so the agent can report one that came back.
+
+The agent does not get the diff since the last reviewed commit (user decision). After a merge of the base branch, that diff holds changes that are not part of the pull request, and the agent reported them as a concern of their own. The rules apply to the whole pull request, so the full diff is enough to judge a previous finding. Accepted consequence: the agent does not see what the last push changed.
 
 Resuming the agent's own session was rejected: runners are ephemeral, so the session would have to be stored between runs, and the structured context does the same at a fraction of the size.
 

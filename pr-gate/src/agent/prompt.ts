@@ -18,8 +18,6 @@ export interface PromptInput {
   previous: Finding[]
   /** Thread replies keyed by finding ID (`F<n>`). */
   discussion: Map<string, ThreadReply[]>
-  lastReviewedSha?: string
-  sinceLast: PrFile[] | 'rewritten' | null
   maxDiffChars?: number
   /** Files matching `size-exclude`: listed by name, their patches left out. */
   excluded?: (file: PrFile) => boolean
@@ -162,14 +160,6 @@ export function buildPrompt(input: PromptInput): string {
     sections.push(
       `## Previous findings\n\nGive a verdict for every finding below. Fixed findings are listed so you can report "reopened" if the problem is back.\n\n${previousBlock(input.previous, input.discussion)}`,
     )
-  }
-
-  if (input.lastReviewedSha !== undefined && input.sinceLast !== null) {
-    const body =
-      input.sinceLast === 'rewritten'
-        ? `The branch history was rewritten since the last reviewed commit (${input.lastReviewedSha}), so there is no incremental diff. Use the full diff.`
-        : `Changes since the last reviewed commit (${input.lastReviewedSha}):\n\n${diffBlock(input.sinceLast, budget, excluded)}`
-    sections.push(`## Changes since last review\n\n${body}`)
   }
 
   sections.push(`## Full diff\n\n${diffBlock(input.files, budget, excluded)}`)

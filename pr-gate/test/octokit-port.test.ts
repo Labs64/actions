@@ -71,49 +71,6 @@ describe('listFiles', () => {
   })
 })
 
-describe('compare', () => {
-  it('maps files', async () => {
-    const compareCommitsWithBasehead = vi.fn().mockResolvedValue({
-      data: { status: 'ahead', files: [{ filename: 'a.ts', additions: 3, deletions: 1, patch: 'p' }] },
-    })
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    const res = await createOctokitPort(octokit, opts).compare('b', 'h')
-    expect(compareCommitsWithBasehead).toHaveBeenCalledWith(expect.objectContaining({ owner: 'o', repo: 'r', basehead: 'b...h' }))
-    expect(res).toEqual([{ path: 'a.ts', additions: 3, deletions: 1, patch: 'p', previousPath: undefined }])
-  })
-
-  it('returns [] when files is missing', async () => {
-    const compareCommitsWithBasehead = vi.fn().mockResolvedValue({ data: { status: 'identical' } })
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toEqual([])
-  })
-
-  it('returns rewritten on 404', async () => {
-    const compareCommitsWithBasehead = vi.fn().mockRejectedValue(http(404))
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toBe('rewritten')
-  })
-
-  it.each(['diverged', 'behind'])('returns rewritten when status is %s', async (status) => {
-    const compareCommitsWithBasehead = vi.fn().mockResolvedValue({ data: { status, files: [] } })
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toBe('rewritten')
-  })
-
-  it('returns rewritten when the response hits the 300-file cap', async () => {
-    const files = Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}`, additions: 1, deletions: 0 }))
-    const compareCommitsWithBasehead = vi.fn().mockResolvedValue({ data: { status: 'ahead', files } })
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    expect(await createOctokitPort(octokit, opts).compare('b', 'h')).toBe('rewritten')
-  })
-
-  it('rethrows other errors', async () => {
-    const compareCommitsWithBasehead = vi.fn().mockRejectedValue(http(500))
-    const { octokit } = make({ repos: { compareCommitsWithBasehead } })
-    await expect(createOctokitPort(octokit, opts).compare('b', 'h')).rejects.toMatchObject({ status: 500 })
-  })
-})
-
 describe('summary comment', () => {
   const comments = [
     { id: 1, body: 'hello', user: { login: 'github-actions[bot]' }, updated_at: '2026-01-01T00:00:00Z' },

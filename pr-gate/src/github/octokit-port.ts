@@ -13,7 +13,6 @@ export interface OctokitPortOptions {
 }
 
 const SUMMARY_MARKER = '<!-- pr-gate:summary -->'
-const COMPARE_FILE_CAP = 300
 const ROLES: readonly RepoRole[] = ['none', 'read', 'triage', 'write', 'maintain', 'admin']
 
 const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -109,21 +108,6 @@ export function createOctokitPort(octokit: Octokit, opts: OctokitPortOptions): G
 
     async listFiles(number) {
       const files = await octokit.paginate(rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 })
-      return files.map(toPrFile)
-    },
-
-    async compare(base, head) {
-      let data
-      try {
-        ;({ data } = await rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${base}...${head}`, per_page: 100 }))
-      } catch (err) {
-        if (statusOf(err) === 404) return 'rewritten'
-        throw err
-      }
-      if (data.status === 'diverged' || data.status === 'behind') return 'rewritten'
-      const files = data.files ?? []
-      // GitHub caps compare at 300 files; a capped list is incomplete.
-      if (files.length >= COMPARE_FILE_CAP) return 'rewritten'
       return files.map(toPrFile)
     },
 

@@ -9,6 +9,15 @@ import type { PrFile } from '../src/size.js'
 
 const CASES_DIR = fileURLToPath(new URL('./cases/', import.meta.url))
 
+const PreviousSchema = z.strictObject({
+  rule: z.string(),
+  title: z.string(),
+  explanation: z.string(),
+  anchor: z.string(),
+  split: z.array(z.strictObject({ concern: z.string(), files: z.array(z.string()) })).optional(),
+  status: z.enum(['open', 'fixed']),
+})
+
 const CaseSchema = z.strictObject({
   /** What the case guards; for people, never shown to the model. */
   why: z.string().min(1),
@@ -22,11 +31,15 @@ const CaseSchema = z.strictObject({
   parts: z.array(z.array(z.string()).min(1)).min(2).optional(),
   /** The smallest of `parts` is under the split threshold on purpose. */
   belowThreshold: z.boolean().default(false),
+  /** Findings of earlier reviews, `F1`, `F2` and so on, which make this a follow-up run. */
+  previous: z.array(PreviousSchema).default([]),
   expect: z.strictObject({
     /** Exactly these rules have a blocking finding. */
     blocking: z.array(z.string()),
     /** These rules have no finding at all, not even an advisory one. */
     absent: z.array(z.string()).default([]),
+    /** Status of a previous finding after the run, by ID. */
+    previous: z.record(z.string(), z.enum(['open', 'fixed'])).default({}),
   }),
 })
 
